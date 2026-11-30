@@ -13,6 +13,35 @@ obsolete pizza:American with replacement pizza:Margherita
 The plugin uses [KGCL-Java](https://github.com/gouttegd/kgcl-java) to read KGCL and to turn it into OWL
 changes, and applies them through Protégé, so that a KGCL run can be undone like any other edit.
 
+## Current registry and chat demo
+
+This integration branch targets the Java 25 Protégé 6 build used by the query-tool demo.
+It adapts the three existing agent tools to the typed registry:
+
+- `propose_kgcl`: validates and previews a proposal, then opens KGCL Review. Applies nothing.
+- `list_kgcl_files`: lists recent change files and files beside the active ontology.
+- `open_kgcl_file`: opens a listed file, or a file selected by the user, for review.
+
+Arguments and immutable results are declared in `KgclToolContracts`. The registry's JSON service
+handles conversion and validation. Jackson annotations are imported from the same bundle as the
+registry uses; the remaining KGCL dependencies stay private. No chat or model library is embedded.
+Desktop state is read on Swing's thread, preview work runs on the caller's worker thread, and view
+opening completes before a tool reports success. Apply all and Undo use the existing KGCL code.
+
+Build with `mvn verify` after installing the current Protégé AI API/core artifacts. Copy the resulting
+plugin jar into the same desktop as `protege-llm-plugin` and `protege-llm-chat-plugin`, then restart.
+With pizza.owl open, ask the chat:
+
+> Find Margherita and propose adding the definition 'A demo definition for review.' Open it for review without applying it.
+
+Inspect the KGCL Review tab. The ontology should still be unchanged. Apply there, ask the chat to
+read Margherita's annotations again, and use Edit > Undo to restore the starting state.
+
+`scripts/CheckChatDemo.java` takes the desktop directory, UI/model/chat/KGCL plugin jars, and pizza.owl.
+It resolves actual OSGi bundles, checks all 22 tools, and runs a KGCL preview into a real review session.
+Append `--model` to test the local `qwen3:14b` model at `http://localhost:11434/v1`. The check uses an
+in-memory fixture and a review-session callback; it does not click or open a desktop review window.
+
 ## Using it
 
 **Tools → Apply KGCL...** opens a dialog for the active ontology.
@@ -62,7 +91,7 @@ separately.
 
 ## Installing
 
-Requires Protégé 6 (OWL API 5) and Java 17 or later. (The branch `feat/t6.4-review-session` is the
+Requires the Java 25 Protégé 6 build (OWL API 5) with the current typed tool registry. (The branch `feat/t6.4-review-session` is the
 Protégé 5.6 line, with OWL API 4, KGCL-Java 1.0.4 and Java 11.)
 
 ```bash

@@ -3,7 +3,8 @@ package edu.stanford.protege.kgcl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.protege.ai.api.AgentTool;
-import org.protege.ai.api.AgentToolDescription;
+import org.protege.ai.api.AgentToolDefinition;
+import static edu.stanford.protege.kgcl.KgclToolContracts.*;
 import org.protege.ai.api.AgentToolFactory;
 import org.protege.editor.core.ui.util.UIUtil;
 import org.protege.editor.owl.OWLEditorKit;
@@ -23,42 +24,34 @@ import java.util.concurrent.atomic.AtomicReference;
  * the tab's Open… button would. Only locations from list_kgcl_files; without one, the Open dialog
  * lets the user choose. Nothing is applied: the user checks and applies in the tab.
  */
-public final class OpenKgclFileToolFactory implements AgentToolFactory {
+public final class OpenKgclFileToolFactory implements AgentToolFactory<OpenFile, OpenResult> {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    @Override
-    public AgentToolDescription getDescription() {
-        return new AgentToolDescription("open_kgcl_file",
-                "Open a KGCL change list (.kgcl file) in the KGCL Review tab, where the user checks and applies it. "
-                        + "Pass a location exactly as list_kgcl_files gave it. Pass no location to show the user the "
-                        + "Open dialog, when you could not tell which file they mean. Other locations are refused.",
-                """
-                {"type":"object",
-                 "properties":{"location":{"type":"string",
-                                           "description":"A location from list_kgcl_files; leave out to show the Open dialog"}},
-                 "additionalProperties":false}
-                """.strip(),
-                "JSON: status (opened, not_opened, refused), file and lines when opened, next (what to tell the "
-                        + "user).");
-    }
+    private static final AgentToolDefinition<OpenFile, OpenResult> DEFINITION = new AgentToolDefinition<>(
+            "open_kgcl_file", "Open a KGCL change list for review without applying it. Use a location exactly as "
+                    + "returned by list_kgcl_files, or omit location to show the Open dialog. Other locations are refused.",
+            OpenFile.class, OpenResult.class);
 
     @Override
-    public AgentTool createTool(OWLEditorKit editorKit) {
-        return input -> {
-            String location = locationOf(input);
+    public AgentToolDefinition<OpenFile, OpenResult> getDefinition() { return DEFINITION; }
+
+    @Override
+    public AgentTool<OpenFile, OpenResult> createTool(OWLEditorKit editorKit) {
+        return KgclAgentTools.tool(DEFINITION, input -> {
+            String location = input.location() == null || input.location().isBlank() ? null : input.location().strip();
             Path file;
             if (location == null) {
                 file = chooseOnSwing(editorKit);
                 if (file == null) {
-                    return answer("not_opened", null, 0,
+                    return new OpenResult("not_opened", null, 0,
                             "The user closed the Open dialog. Tell them nothing was opened.");
                 }
             } else {
                 file = allowed(location, KgclFileChoices.choices(KgclFileChoices.loadRecent(),
-                        ListKgclFilesToolFactory.ontologyFolder(editorKit)));
+                        KgclAgentTools.onSwing(() -> ListKgclFilesToolFactory.ontologyFolder(editorKit))));
                 if (file == null) {
-                    return answer("refused", null, 0, "Only a location from list_kgcl_files can be opened: " + location
+                    return new OpenResult("refused", null, 0, "Only a location from list_kgcl_files can be opened: " + location
                             + ". Call list_kgcl_files, or call open_kgcl_file without a location to show the Open "
                             + "dialog.");
                 }
@@ -66,10 +59,10 @@ public final class OpenKgclFileToolFactory implements AgentToolFactory {
             String kgcl = KgclFiles.read(file);
             KgclFileChoices.remember(file);
             String name = file.getFileName().toString();
-            SwingUtilities.invokeLater(() -> KgclReviewTab.review(editorKit, kgcl, name));
-            return answer("opened", name, kgcl.lines().count(),
+            KgclAgentTools.onSwing(() -> { KgclReviewTab.review(editorKit, kgcl, name); return null; });
+            return new OpenResult("opened", name, kgcl.lines().count(),
                     "Tell the user the list is open in the KGCL Review tab, where they check each line and apply.");
-        };
+        });
     }
 
     /** The file of this location (a path, or a file: URI) if it is one of the choices, else null. */
@@ -108,14 +101,4 @@ public final class OpenKgclFileToolFactory implements AgentToolFactory {
         return chosen.get() == null ? null : chosen.get().toPath();
     }
 
-    private static String answer(String status, String file, long lines, String next) throws Exception {
-        Map<String, Object> a = new LinkedHashMap<>();
-        a.put("status", status);
-        if (file != null) {
-            a.put("file", file);
-            a.put("lines", lines);
-        }
-        a.put("next", next);
-        return JSON.writeValueAsString(a);
-    }
 }

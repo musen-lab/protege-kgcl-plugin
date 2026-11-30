@@ -66,7 +66,20 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- propose_kgcl reads its JSON input with it. Already embedded, as a dependency of kgcl-core. -->
+        <!-- Share annotations with the registry so optional tool fields keep their meaning across bundles. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-annotations</artifactId>
+            <version>2.21</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>edu.stanford.protege</groupId>
+            <artifactId>protege-ai-core</artifactId>
+            <version>${protege.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Used by KGCL file handling and existing feedback tests; the registry handles tool JSON. -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
@@ -100,7 +113,7 @@
                 <version>3.13.0</version>
                 <configuration>
                     <!-- Protégé 6 runs on Java 17 or later. -->
-                    <release>17</release>
+                    <release>25</release>
                 </configuration>
             </plugin>
 
@@ -135,7 +148,7 @@
             <plugin>
                 <groupId>org.apache.felix</groupId>
                 <artifactId>maven-bundle-plugin</artifactId>
-                <version>5.1.9</version>
+                <version>6.2.0</version>
                 <extensions>true</extensions>
                 <configuration>
                     <instructions>

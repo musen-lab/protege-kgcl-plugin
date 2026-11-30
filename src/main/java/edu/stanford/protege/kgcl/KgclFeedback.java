@@ -173,6 +173,15 @@ final class KgclFeedback {
         return line >= 1 && line <= lines.length ? lines[line - 1].strip() : "";
     }
 
+    /** Typed feedback for the JSON service; legacy JSON formatting remains for comparison tests. */
+    KgclToolContracts.ProposalResult toResult() {
+        return new KgclToolContracts.ProposalResult(ok() ? "opened_for_review" : "problems", ok(),
+                changes, axiomChanges, problems.stream().map(p -> new KgclToolContracts.Problem(
+                        p.line(), p.kind(), p.text(), p.parser(), p.dependsOn(), p.hint())).toList(),
+                ok() ? "The list is in KGCL Review. Ask the user to check and apply it. Nothing has been applied."
+                     : "Fix the lines with problems and call propose_kgcl again with the whole list. Nothing was opened or applied.");
+    }
+
     /** The answer for the model. The tool's result description in the registry describes this shape. */
     String toJson() {
         StringBuilder b = new StringBuilder();

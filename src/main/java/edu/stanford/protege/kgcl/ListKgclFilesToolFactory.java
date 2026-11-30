@@ -2,7 +2,8 @@ package edu.stanford.protege.kgcl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.protege.ai.api.AgentTool;
-import org.protege.ai.api.AgentToolDescription;
+import org.protege.ai.api.AgentToolDefinition;
+import static edu.stanford.protege.kgcl.KgclToolContracts.*;
 import org.protege.ai.api.AgentToolFactory;
 import org.protege.editor.owl.OWLEditorKit;
 import org.protege.editor.owl.model.OWLModelManager;
@@ -19,7 +20,7 @@ import java.util.Map;
  * the Review tab with open_kgcl_file ({@link KgclFileChoices}). The model picks by what the user said;
  * nothing is matched here, so typos and short names are the model's to handle.
  */
-public final class ListKgclFilesToolFactory implements AgentToolFactory {
+public final class ListKgclFilesToolFactory implements AgentToolFactory<NoArguments, FileList> {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -28,21 +29,26 @@ public final class ListKgclFilesToolFactory implements AgentToolFactory {
             + "by name and folder and ask. If none fits, or the list is empty, call open_kgcl_file without a "
             + "location to show the user the Open dialog.";
 
-    @Override
-    public AgentToolDescription getDescription() {
-        return new AgentToolDescription("list_kgcl_files",
-                "List the KGCL change lists (.kgcl files) the user can open in the KGCL Review tab: the ones opened "
-                        + "there lately, and the ones in the folder of the open ontology. Use it when the user asks to "
-                        + "open, load or review a KGCL file or change list.",
-                """
-                {"type":"object","properties":{},"additionalProperties":false}
-                """.strip(),
-                "JSON: files (name, folder, location, recent, next_to_ontology), next (what to do).");
-    }
+    private static final AgentToolDefinition<NoArguments, FileList> DEFINITION = new AgentToolDefinition<>(
+            "list_kgcl_files", "List KGCL change lists recently opened for review and .kgcl files beside the active "
+                    + "ontology. Use this before open_kgcl_file when the user asks to open a change list.",
+            NoArguments.class, FileList.class);
 
     @Override
-    public AgentTool createTool(OWLEditorKit editorKit) {
-        return input -> list(KgclFileChoices.choices(KgclFileChoices.loadRecent(), ontologyFolder(editorKit)));
+    public AgentToolDefinition<NoArguments, FileList> getDefinition() { return DEFINITION; }
+
+    @Override
+    public AgentTool<NoArguments, FileList> createTool(OWLEditorKit editorKit) {
+        return KgclAgentTools.tool(DEFINITION, input -> {
+            Path folder = KgclAgentTools.onSwing(() -> ontologyFolder(editorKit));
+            return typedList(KgclFileChoices.choices(KgclFileChoices.loadRecent(), folder));
+        });
+    }
+
+    static FileList typedList(List<KgclFileChoices.Choice> choices) {
+        return new FileList(choices.stream().map(c -> new FileChoice(c.file().getFileName().toString(),
+                c.file().getParent() == null ? "" : c.file().getParent().getFileName().toString(),
+                c.file().toString(), c.recent(), c.nextToOntology())).toList(), NEXT);
     }
 
     static String list(List<KgclFileChoices.Choice> choices) throws Exception {
