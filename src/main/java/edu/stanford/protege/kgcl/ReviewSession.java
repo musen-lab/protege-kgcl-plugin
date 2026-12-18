@@ -8,6 +8,7 @@ import org.incenp.obofoundry.kgcl.model.NodeChange;
 import org.incenp.obofoundry.kgcl.model.Node;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLOntology;
@@ -179,7 +180,7 @@ public final class ReviewSession {
                 }
             }
         }
-        // The parents the list gives each class, collected once: looking them up per item is quadratic.
+        // The parents the list gives each class, and the types it gives each individual, collected once: looking them up per item is quadratic.
         Map<IRI, List<IRI>> parents = new HashMap<>();
         for (ReviewItem item : items) {
             for (OWLAxiom axiom : item.getAddedAxioms()) {
@@ -188,6 +189,12 @@ public final class ReviewSession {
                     if (!sub.getSubClass().isAnonymous() && !sub.getSuperClass().isAnonymous()) {
                         parents.computeIfAbsent(sub.getSubClass().asOWLClass().getIRI(), k -> new ArrayList<>())
                                .add(sub.getSuperClass().asOWLClass().getIRI());
+                    }
+                } else if (axiom instanceof OWLClassAssertionAxiom) {
+                    OWLClassAssertionAxiom type = (OWLClassAssertionAxiom) axiom;
+                    if (type.getIndividual().isNamed() && !type.getClassExpression().isAnonymous()) {
+                        parents.computeIfAbsent(type.getIndividual().asOWLNamedIndividual().getIRI(), k -> new ArrayList<>())
+                               .add(type.getClassExpression().asOWLClass().getIRI());
                     }
                 }
             }

@@ -124,6 +124,7 @@ public final class KgclChangeset {
         DirectOWLTranslator translator = new DirectOWLTranslator(ReferenceIndex.wrap(ontology), reasoner);
         translator.addRejectListener((change, reason) -> reasons.add(reason));
         AxiomTracker tracker = new AxiomTracker(ontology);
+        IndividualChanges individualChanges = new IndividualChanges(ontology, tracker::known);
         List<Result> results = new ArrayList<>();
         List<RejectedChange> rejected = new ArrayList<>();
         for (int i = 0; i < changes.size(); i++) {
@@ -131,7 +132,12 @@ public final class KgclChangeset {
             Change change = changes.get(i);
             int line = lines.get(i);
             int reasonsBefore = reasons.size();
-            List<OWLOntologyChange> translated = against(ontology, change.accept(translator));
+            IndividualChanges.Translation own = individualChanges.translate(change);
+            List<OWLOntologyChange> translated = own != null ? own.changes()
+                                                             : against(ontology, change.accept(translator));
+            if (own != null && own.problem() != null) {
+                reasons.add(own.problem());
+            }
             String reason = reasons.size() > reasonsBefore
                     ? String.join("; ", new LinkedHashSet<>(reasons.subList(reasonsBefore, reasons.size())))
                     : tracker.problem(change, translated);

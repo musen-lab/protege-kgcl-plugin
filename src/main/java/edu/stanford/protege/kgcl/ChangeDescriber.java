@@ -101,6 +101,7 @@ final class ChangeDescriber implements IChangeVisitor<ChangeDescription> {
     static final Section DEFINITION_SECTION = new Section("Definition", Kind.ANNOTATION, Set.of(DEFINITION));
     static final Section SUBSET_SECTION = new Section("Subsets", Kind.ANNOTATION, Set.of(IN_SUBSET));
     static final Section PARENT_SECTION = new Section("Parents", Kind.PARENT, Set.of());
+    static final Section TYPE_SECTION = new Section("Types", Kind.TYPE, Set.of());
     static final Section OTHER_SECTION = new Section("Other axioms", Kind.OTHER, Set.of());
     private static final Map<IRI, String> TITLES = Map.of(DEPRECATED, "Deprecated", REPLACED_BY, "Replaced by",
                                                           CONSIDER, "Consider");
@@ -204,6 +205,8 @@ final class ChangeDescriber implements IChangeVisitor<ChangeDescription> {
                                    Set.of(fact.getProperty()));
             case PARENT:
                 return PARENT_SECTION;
+            case TYPE:
+                return TYPE_SECTION;
             case RELATION:
                 return new Section(name(fact.getProperty()), Kind.RELATION, Set.of(fact.getProperty()));
             default:
@@ -249,7 +252,7 @@ final class ChangeDescriber implements IChangeVisitor<ChangeDescription> {
     }
 
     private String predicate(Fact fact) {
-        return fact == null ? "?" : fact.getKind() == Kind.PARENT ? "is a" : name(fact.getProperty());
+        return fact == null ? "?" : fact.getKind() == Kind.PARENT || fact.getKind() == Kind.TYPE ? "is a" : name(fact.getProperty());
     }
 
     private String rename() {

@@ -89,6 +89,22 @@ Every line is checked against the ontology as it is before the list (see *Batch 
 that removes a synonym an earlier line of the same list adds is rejected. That is expected; run such lines
 separately.
 
+### Individuals
+
+KGCL-Java creates individuals (`create instance <IRI> 'label'`), but takes edges between classes only and does not
+delete individuals. The plugin adds both (`IndividualChanges`):
+
+```
+create instance geo:Budapest 'Budapest'
+create edge geo:Budapest rdf:type geo:City
+create edge geo:Budapest geo:locatedIn geo:Hungary
+delete edge geo:Budapest geo:locatedIn geo:Hungary
+delete geo:Budapest
+```
+
+Data values (a population) cannot be written in KGCL. `move` and `change relationship` are for classes; for an
+individual, delete the edge and create the new one.
+
 ## Installing
 
 Requires the Java 25 Protégé 6 build (OWL API 5) with the current typed tool registry. (The branch `feat/t6.4-review-session` is the
@@ -108,6 +124,7 @@ Copy `target/protege-kgcl-plugin-<version>.jar` into Protégé's `plugins` folde
 | `KgclChangeset` | Parses KGCL and translates it into OWL changes for one ontology. Applies nothing. Keeps one `Result` per KGCL change: its OWL changes, its rejection, or that it has no effect. |
 | `ChangesetReport` | Turns a changeset into the summary and detail text the dialog shows. |
 | `KgclFiles` | Reads and writes KGCL files as UTF-8, including the rejected-changes file (with KGCL-Java's `KGCLWriter`). |
+| `IndividualChanges` | The edges and the deletion of individuals, which KGCL-Java does not do. |
 | `ApplyKgclDialog`, `ApplyKgclAction` | The dialog and its Tools-menu entry (`plugin.xml`). |
 | `KgclApplier` | Applies a changeset through Protégé, for the dialog and the review view alike. |
 | `ReviewSession`, `ReviewItem` | A change list under review: one immutable item per line (status, reason, its own added and removed axioms, the entities it uses, what the hierarchy follows). Watches the ontology to say when it is out of date. |
@@ -184,7 +201,7 @@ Pinned in `KgclCoreQuirksTest`, so that an upgrade that changes them is noticed 
 - `create edge` rejects a class from an imported ontology, and `owl:Thing`, as "not found in signature":
   KGCL-Java looks for an edge's classes in the ontology itself, not in its imports.
 - `add definition` on a term that has one adds a second definition.
-- `delete` only knows classes; for a property or an individual it does nothing (reported as no effect).
+- `delete` only knows classes; for a property it does nothing (reported as no effect). Individuals are the plugin's own.
 - An undeclared prefix (`foo:A`) is reported as a missing class, not as a syntax error; a hyphen in a
   CURIE is a syntax error (use the full IRI).
 
