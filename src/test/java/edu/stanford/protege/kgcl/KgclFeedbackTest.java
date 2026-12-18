@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.reasoner.structural.StructuralReasonerFactory;
 
@@ -177,6 +178,47 @@ class KgclFeedbackTest {
     void theUsualNamespaceIsTheOneMostOfTheOntologysClassesUse() {
         assertEquals(P, KgclFeedback.usualNamespace(pizza));
         assertTrue(KgclFeedback.namespacesOf(pizza).contains(P));
+    }
+
+    // ---- a new, empty ontology (create_ontology): nothing in it to compare a namespace with ----
+
+    private static final String GEO = "http://example.org/geography";
+
+    private static KgclFeedback inNewOntology(String iri, String kgcl) throws Exception {
+        OWLOntology empty = OWLManager.createOWLOntologyManager().createOntology(IRI.create(iri));
+        return KgclFeedback.of(kgcl, KgclChangeset.prepare(kgcl, empty,
+                new StructuralReasonerFactory().createReasoner(empty)), empty);
+    }
+
+    @Test
+    void aNewOntologyAcceptsClassesInItsOwnNamespace() throws Exception {
+        // What the model sent on 14 December; it was refused as unfamiliar_namespace, twice.
+        String g = "<" + GEO + "#";
+        KgclFeedback f = inNewOntology(GEO, "create class " + g + "Place> 'place'\n"
+                + "create class " + g + "Country> 'country'\n"
+                + "create class " + g + "City> 'city'\n"
+                + "create class " + g + "CapitalCity> 'capital city'\n"
+                + "create edge " + g + "Country> rdfs:subClassOf " + g + "Place>\n"
+                + "create edge " + g + "City> rdfs:subClassOf " + g + "Place>\n"
+                + "create edge " + g + "CapitalCity> rdfs:subClassOf " + g + "City>\n"
+                + "add definition 'A geographic location or region.' to " + g + "Place>");
+        assertTrue(f.ok(), () -> f.problems().toString());
+    }
+
+    @Test
+    void aNewOntologyAlsoAcceptsItsOwnIriWithASlash() throws Exception {
+        assertTrue(inNewOntology(GEO, "create class <" + GEO + "/Place> 'place'").ok());
+        assertTrue(inNewOntology(GEO + "#", "create class <" + GEO + "#Place> 'place'").ok());
+        assertTrue(inNewOntology(GEO + "/", "create class <" + GEO + "/Place> 'place'").ok());
+    }
+
+    @Test
+    void aNewOntologyStillRefusesOtherNamespacesAndNamesItsOwn() throws Exception {
+        for (String made : new String[]{"http://example.org/other#", "http://example.org/geography2#"}) {
+            KgclFeedback f = inNewOntology(GEO, "create class <" + made + "Place> 'place'");
+            assertEquals("unfamiliar_namespace", f.problems().get(0).kind());
+            assertEquals(String.format(KgclFeedback.HINT_NAMESPACE, made, GEO + "#"), f.problems().get(0).hint());
+        }
     }
 
     @Test
