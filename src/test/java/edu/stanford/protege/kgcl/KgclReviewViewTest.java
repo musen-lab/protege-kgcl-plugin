@@ -65,6 +65,32 @@ class KgclReviewViewTest {
         assertEquals("x.kgcl", EditKgclDialog.nameOf("b", "a", "propose_kgcl", Path.of("/tmp/x.kgcl")));
     }
 
+    @Test
+    void anEmptyTableSaysWhichBoxHidesTheLines() {
+        var hidden = new java.util.LinkedHashMap<String, Integer>();
+        assertEquals(null, KgclReviewView.whyEmpty(hidden, false), "an empty list: nothing is hidden");
+        hidden.put("will apply", 48);
+        assertEquals("48 lines are hidden. Tick \u201cwill apply\u201d above to see them.", KgclReviewView.whyEmpty(hidden, false));
+        hidden.put("rejected", 1);
+        assertEquals("49 lines are hidden. Tick \u201cwill apply\u201d or \u201crejected\u201d above to see them.", KgclReviewView.whyEmpty(hidden, false));
+        assertTrue(KgclReviewView.whyEmpty(hidden, true).startsWith("No line matches the search, or"));
+    }
+
+    @Test
+    void anAgentLearnsWhetherAListWaitsIsHiddenOrWasApplied() {
+        assertEquals("empty", KgclReviewView.state(null, false, null, 0).status());
+        assertEquals("checking", KgclReviewView.state(null, true, "x", 0).status());
+        ReviewSession session = open("create exact synonym 'a' for pizza:Margherita");
+        var waiting = KgclReviewView.state(session, false, "Proposed in the chat", 1);
+        assertEquals("waiting", waiting.status());
+        assertEquals(1, waiting.willApply());
+        assertTrue(waiting.next().contains("tell them to tick it"));
+        assertFalse(KgclReviewView.state(session, false, "x", 0).next().contains("tick"));
+        session.markApplied();
+        assertEquals("applied", KgclReviewView.state(session, false, "x", 0).status());
+        assertEquals(1, KgclReviewView.state(session, false, "x", 0).applied());
+    }
+
     /** The rule the view uses after a check and after Cancel, which brings back the list on show. */
     @Test
     void applyAllIsOnOnlyForAnUpToDateListWithoutSyntaxErrors() {

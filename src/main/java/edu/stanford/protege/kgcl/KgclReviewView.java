@@ -38,6 +38,9 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.RenderingHints;
+import java.awt.Graphics2D;
+import java.awt.Graphics;
 import java.awt.Frame;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
@@ -90,6 +93,21 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
             return model.isGroupHeader(row) ? groupHeader : super.getCellRenderer(row, column);
         }
 
+        /** An empty table says why it is empty, if there is a list. */
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            String why = getRowCount() > 0 ? null : whyEmpty();
+            if (why != null) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(getFont());
+                g2.setColor(getForeground());
+                g2.drawString(why, Math.max(8, (getWidth() - g2.getFontMetrics().stringWidth(why)) / 2),
+                              getRowHeight() * 2);
+                g2.dispose();
+            }
+        }
     };
     private ChangeDetailPanel detail;
     private final JLabel source = new JLabel("No change list");
@@ -555,7 +573,66 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
         show(session);
     }
 
+    private String whyEmpty() {
+        return model.getSession() == null ? null : whyEmpty(hidden(), !search.getText().isBlank());
+    }
+
+    /** How many lines each unticked box hides. */
+    private Map<String, Integer> hidden() {
+        Map<String, Integer> hidden = new LinkedHashMap<>();
+        ReviewSession session = model.getSession();
+        counts.forEach((statuses, box) -> {
+            int count = session == null ? 0 : statuses.stream().mapToInt(session::getCount).sum();
+            if (!box.isSelected() && count > 0) {
+                hidden.put(box.getText().replaceFirst(" \\([^(]*\\)$", ""), count);
+            }
+        });
+        return hidden;
+    }
+
+    /** @param hidden the lines each unticked box hides, by the box's name */
+    static String whyEmpty(Map<String, Integer> hidden, boolean searching) {
+        if (searching) {
+            return "No line matches the search" + (hidden.isEmpty() ? "." : ", or it is hidden by an unticked box above.");
+        }
+        int lines = hidden.values().stream().mapToInt(Integer::intValue).sum();
+        return hidden.isEmpty() ? null : (lines == 1 ? "1 line is" : NumberFormat.getIntegerInstance().format(lines) + " lines are")
+                + " hidden. Tick \u201c" + String.join("\u201d or \u201c", hidden.keySet()) + "\u201d above to see "
+                + (lines == 1 ? "it." : "them.");
+    }
+
+    /** What an agent can know of this view: the user sees it, the agent does not. On Swing's thread. */
+    KgclToolContracts.ReviewState state() {
+        return state(model.getSession(), worker != null, sourceName, hidden().values().stream().mapToInt(Integer::intValue).sum());
+    }
+
+    static KgclToolContracts.ReviewState state(ReviewSession session, boolean checking, String source, int hidden) {
+        if (checking) {
+            return new KgclToolContracts.ReviewState("checking", source, 0, 0, 0, 0, 0, "A list is being checked. Call again in a moment.");
+        }
+        if (session == null) {
+            return KgclToolContracts.ReviewState.EMPTY;
+        }
+        int errors = session.getCount(ReviewItem.Status.REJECTED) + session.getCount(ReviewItem.Status.SYNTAX_ERROR);
+        String status = session.isApplied() ? "applied" : session.isOutOfDate() ? "ontology_changed_since" : "waiting";
+        String next = switch (status) {
+            case "applied" -> "The user has applied this list. A new proposal can follow.";
+            case "waiting" -> "The user has not applied this list yet. A new proposal would replace it, so ask them to apply it first, with Apply all.";
+            default -> "The ontology changed after this list was checked: check with the query tools whether its changes are in it. "
+                    + "If not, the user can click Re-check and then Apply all.";
+        };
+        return new KgclToolContracts.ReviewState(status, source, session.getItems().size(), session.getCount(ReviewItem.Status.WILL_APPLY),
+                session.getCount(ReviewItem.Status.APPLIED), errors, hidden,
+                next + (hidden == 0 ? "" : " Some lines are hidden from the user by an unticked box above the table, such as \u201cwill apply\u201d. "
+                        + "If they say the review is empty, tell them to tick it."));
+    }
+
     private void show(ReviewSession session) {
+        JCheckBox toApply = counts.get(COUNTED.get(0));
+        if (!text.equals(shownText) && !toApply.isSelected()) {
+            toApply.setSelected(true);   // a new list that hides what it will do looks empty, or done
+            model.showStatuses(shownStatuses());
+        }
         ReviewSession old = model.getSession();
         if (old != null) {
             old.removeDataListener(onData);

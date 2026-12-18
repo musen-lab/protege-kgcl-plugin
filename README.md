@@ -19,6 +19,7 @@ This integration branch targets the Java 25 Protégé 6 build used by the query-
 It adapts the three existing agent tools to the typed registry:
 
 - `propose_kgcl`: validates and previews a proposal, then opens KGCL Review. Applies nothing.
+- `get_kgcl_review`: tells whether a list waits in KGCL Review, was applied, or is hidden by an unticked box.
 - `list_kgcl_files`: lists recent change files and files beside the active ontology.
 - `open_kgcl_file`: opens a listed file, or a file selected by the user, for review.
 

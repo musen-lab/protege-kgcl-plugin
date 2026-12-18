@@ -27,6 +27,14 @@ public final class KgclToolContracts {
     /** No arguments are needed to list available KGCL files. */
     public record NoArguments() {}
 
+    /** What is in KGCL Review now. {@code hidden} lines are in the list but not shown to the user. */
+    public record ReviewState(String status, @ToolNullable String source, int lines, int willApply, int applied,
+                              int withErrors, int hidden, String next) {
+        static final ReviewState EMPTY = new ReviewState("empty", null, 0, 0, 0, 0, 0,
+                "No list is in KGCL Review. One that was there was never applied if its changes are not in the ontology: "
+                        + "propose it again.");
+    }
+
     /** A KGCL file offered to the user. */
     public record FileChoice(String name, String folder, String location, boolean recent, boolean nextToOntology) {}
 

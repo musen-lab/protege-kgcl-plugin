@@ -31,6 +31,10 @@
     <extension id="ProposeKgcl" point="org.protege.ai.core.AgentTool">
         <class value="edu.stanford.protege.kgcl.ProposeKgclToolFactory"/>
     </extension>
+    <!-- Whether the proposed list still waits in KGCL Review: an agent cannot see the tab. -->
+    <extension id="GetKgclReview" point="org.protege.ai.core.AgentTool">
+        <class value="edu.stanford.protege.kgcl.GetKgclReviewToolFactory"/>
+    </extension>
     <!-- Open a KGCL file from disk in the Review tab: the recent ones and those next to the ontology. -->
     <extension id="ListKgclFiles" point="org.protege.ai.core.AgentTool">
         <class value="edu.stanford.protege.kgcl.ListKgclFilesToolFactory"/>
