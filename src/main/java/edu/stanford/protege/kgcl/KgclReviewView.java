@@ -1,5 +1,6 @@
 package edu.stanford.protege.kgcl;
 
+import org.incenp.obofoundry.kgcl.RejectedChange;
 import org.incenp.obofoundry.kgcl.model.Change;
 import org.protege.editor.core.ui.util.UIUtil;
 import org.protege.editor.owl.model.OWLModelManager;
@@ -37,6 +38,9 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.RenderingHints;
+import java.awt.Graphics2D;
+import java.awt.Graphics;
 import java.awt.Frame;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
@@ -45,10 +49,11 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -87,12 +92,35 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
         public TableCellRenderer getCellRenderer(int row, int column) {
             return model.isGroupHeader(row) ? groupHeader : super.getCellRenderer(row, column);
         }
+
+        /** An empty table says why it is empty, if there is a list. */
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            String why = getRowCount() > 0 ? null : whyEmpty();
+            if (why != null) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setFont(getFont());
+                g2.setColor(getForeground());
+                g2.drawString(why, Math.max(8, (getWidth() - g2.getFontMetrics().stringWidth(why)) / 2),
+                              getRowHeight() * 2);
+                g2.dispose();
+            }
+        }
     };
     private ChangeDetailPanel detail;
     private final JLabel source = new JLabel("No change list");
-    private final JLabel message = new JLabel(" ");
-    // Each status's count, and whether its lines are shown.
-    private final Map<ReviewItem.Status, JCheckBox> counts = new EnumMap<>(ReviewItem.Status.class);
+    private final JLabel message = new JLabel("Open a KGCL file, paste KGCL, or write it with Edit….");
+    // The counts, and whether their lines are shown. Two pairs of statuses share a box, so the row is
+    // no wider for them: a list has lines that will apply or that were applied, never both, and a
+    // creation of something that already exists counts as already true.
+    private static final List<List<ReviewItem.Status>> COUNTED = List.of(
+            List.of(ReviewItem.Status.WILL_APPLY, ReviewItem.Status.APPLIED),
+            List.of(ReviewItem.Status.ALREADY_TRUE, ReviewItem.Status.ALREADY_EXISTS),
+            List.of(ReviewItem.Status.NOTHING_TO_DO), List.of(ReviewItem.Status.REJECTED),
+            List.of(ReviewItem.Status.SYNTAX_ERROR));
+    private final Map<List<ReviewItem.Status>, JCheckBox> counts = new LinkedHashMap<>();
     private final JTextField search = new JTextField();
     private final JComboBox<String> groupBy = new JComboBox<>(GROUPINGS);
     private final JLabel position = new JLabel();
@@ -100,7 +128,9 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
     private final SelectionFollower follower = new SelectionFollower(this::select);
     private final CardLayout slotCards = new CardLayout();
     private final JPanel slot = new JPanel(slotCards);
+    private final JButton recheck = new JButton("Re-check");
     private final JButton applyAll = new JButton("Apply all");
+    private final JButton saveRejected = new JButton("Save rejected…");
     private final NumberFormat numbers = NumberFormat.getIntegerInstance();
     private final Runnable onOutOfDate = () -> SwingUtilities.invokeLater(this::showOutOfDate);
     // For other code (KgclReview): its listeners, its toolbar actions, and the data it attaches.
@@ -113,9 +143,15 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
     // The text and source of the list being checked or on show, kept for Re-check.
     private String text;
     private String sourceName;
+    // The file the text was read from, for Re-check to read again; null for other sources.
+    private Path file;
+    // What to say before the result of the check, or "".
+    private String note = "";
+    private boolean checkFailed;
     // Those of the list on show, to go back to when a check is cancelled.
     private String shownText;
     private String shownSource;
+    private Path shownFile;
     private SwingWorker<ReviewSession, Void> worker;
     // The running preview's session, to close if it is cancelled after all.
     private SessionHandoff handoff;
@@ -196,36 +232,48 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
 
         JProgressBar progress = new JProgressBar();
         progress.setIndeterminate(true);
+        progress.setPreferredSize(new Dimension(90, progress.getPreferredSize().height));
         JButton cancel = new JButton("Cancel");
         cancel.addActionListener(e -> cancel());
-        JButton recheck = new JButton("Re-check");
+        // Always there, like Apply all, and off when there is nothing new to check.
         recheck.addActionListener(e -> recheck());
+        recheck.setEnabled(false);
         slot.add(new JPanel(), IDLE);
         slot.add(row(progress, cancel), WORKING);
-        slot.add(row(new JLabel("The ontology changed. "), recheck), OUT_OF_DATE);
+        slot.add(row(new JLabel("The ontology changed.")), OUT_OF_DATE);
         fixWidth(slot, slot.getPreferredSize().width);
 
         fixWidth(source, 180);
-        // Three rows, so the view fits beside the class hierarchy: actions, counts and messages, then
-        // search and grouping.
+        // Four rows, so the view fits beside the class hierarchy: actions, counts, the message, then
+        // search and grouping. The message has its own: after the counts it was pushed out of sight.
         JPanel actions = row(open, paste, edit, Box.createHorizontalStrut(8), source, Box.createHorizontalStrut(8),
-                             slot, applyAll, extraActions, Box.createHorizontalGlue());
+                             slot, recheck, applyAll, extraActions, Box.createHorizontalGlue());
         JPanel status = row();
-        for (ReviewItem.Status st : ReviewItem.Status.values()) {
-            // Sized for the largest count, so nothing shifts as numbers change. Unticked hides the status's lines.
-            JCheckBox count = new JCheckBox(countLabel(st, 888_888), true);
+        for (List<ReviewItem.Status> st : COUNTED) {
+            // Sized for the largest count, so nothing shifts as numbers change. Unticked hides the status's
+            // lines. The first status of a pair has the longer name ("will apply", not "applied").
+            JCheckBox count = new JCheckBox(countLabel(st.get(0), 888_888), true);
             fixWidth(count, count.getPreferredSize().width + 12);
             count.addActionListener(e -> rearrange(() -> model.showStatuses(shownStatuses())));
             counts.put(st, count);
             status.add(count);
         }
-        status.add(message);
+        counts.get(COUNTED.get(1)).setToolTipText("Also creations of entities that already exist");
         status.add(Box.createHorizontalGlue());
         JPanel bar = new JPanel();
         bar.setLayout(new BoxLayout(bar, BoxLayout.Y_AXIS));
         bar.setBorder(BorderFactory.createEmptyBorder(2, 4, 4, 4));
         bar.add(fixHeight(actions));
         bar.add(fixHeight(status));
+        message.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+        JPanel messageRow = new JPanel(new BorderLayout());   // the whole width, cut with "…" only beyond it
+        messageRow.add(message);
+        // Next to the message that says how many were rejected; always there, off when none were.
+        saveRejected.setToolTipText("Save the rejected lines, each with its reason, to fix and apply later");
+        saveRejected.addActionListener(e -> saveRejected());
+        saveRejected.setEnabled(false);
+        messageRow.add(saveRejected, BorderLayout.EAST);
+        bar.add(fixHeight(messageRow));
         bar.add(fixHeight(arrange()));
         return bar;
     }
@@ -323,9 +371,9 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
 
     private List<ReviewItem.Status> shownStatuses() {
         List<ReviewItem.Status> shown = new ArrayList<>();
-        counts.forEach((status, box) -> {
+        counts.forEach((statuses, box) -> {
             if (box.isSelected()) {
-                shown.add(status);
+                shown.addAll(statuses);
             }
         });
         return shown;
@@ -376,7 +424,7 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
             return;
         }
         try {
-            start(KgclFiles.read(file.toPath()), file.getName());
+            start(KgclFiles.read(file.toPath()), file.getName(), file.toPath(), "");
             KgclFileChoices.remember(file.toPath());   // offered to agents by list_kgcl_files
         } catch (IOException e) {
             setMessage("Cannot read " + file.getName() + ": " + e.getMessage());
@@ -386,29 +434,86 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
     private void paste() {
         try {
             Object pasted = Toolkit.getDefaultToolkit().getSystemClipboard().getData(DataFlavor.stringFlavor);
-            start((String) pasted, "Pasted text");
+            start((String) pasted, "Pasted text", null, "");
         } catch (Exception e) {
             setMessage("The clipboard holds no text.");
         }
     }
 
-    /** Opens the list on show in the Apply KGCL dialog, to change, save, and bring back with Review…. */
+    /** Opens the text of the list on show in a window, to change, save, and bring back with Review. */
     private void edit() {
         Frame owner = (Frame) SwingUtilities.getAncestorOfClass(Frame.class, this);
-        new ApplyKgclDialog(owner, getOWLEditorKit(), shownText == null ? "" : shownText).setVisible(true);
+        new EditKgclDialog(owner, getOWLEditorKit(), shownText == null ? "" : shownText, shownSource, shownFile)
+                .setVisible(true);
+    }
+
+    /** Saves the rejected lines of the list on show, with the reasons, to fix and apply later. */
+    private void saveRejected() {
+        ReviewSession session = model.getSession();
+        if (session == null) {
+            return;
+        }
+        List<RejectedChange> rejected = session.getRejected();
+        Path target = EditKgclDialog.chooseSaveTarget(this, shownFile != null ? shownFile.getFileName() + ".rej"
+                                                                              : "rejected.kgcl");
+        if (target == null) {
+            return;
+        }
+        try {
+            KgclFiles.writeRejected(rejected, session.getChangeset().getPrefixManager(), target);
+            setMessage("Saved " + rejected.size() + " rejected to " + target.getFileName() + ".");
+        } catch (IOException e) {
+            setMessage("Cannot save " + target.getFileName() + ": " + e.getMessage());
+        }
     }
 
     private void recheck() {
         if (text != null) {
-            start(text, sourceName);
+            Reread latest = reread(file, text);
+            start(latest.kgcl(), sourceName, file, latest.note());
         }
     }
 
+    /** What Re-check checks, and what to say about it first. */
+    record Reread(String kgcl, String note) {
+    }
+
+    /** The file as it is now; without a file, or when it cannot be read, the text already here. */
+    static Reread reread(Path file, String text) {
+        if (file == null) {
+            return new Reread(text, "");
+        }
+        try {
+            return new Reread(KgclFiles.read(file), "");
+        } catch (IOException e) {
+            return new Reread(text, "Cannot read " + file.getFileName() + " any more, so this is the list as it was. ");
+        }
+    }
+
+    /**
+     * Whether Re-check is on: no check is running, and something may be new. For a list from a
+     * file, that is always possible, since nothing watches the file.
+     */
+    static boolean canRecheck(boolean checking, boolean hasList, boolean fromFile, boolean outOfDate) {
+        return !checking && hasList && (fromFile || outOfDate);
+    }
+
+    private void showRecheck() {
+        ReviewSession session = model.getSession();
+        recheck.setEnabled(canRecheck(worker != null, text != null, file != null,
+                                      checkFailed || session != null && session.isOutOfDate()));
+        recheck.setToolTipText(file == null ? "Check the list again, against the ontology as it is now"
+                                            : "Read " + file.getFileName() + " again, and check it against the ontology as it is now");
+    }
+
     /** Previews a list in the background; the current one stays on show until it is done. */
-    private void start(String kgcl, String name) {
+    private void start(String kgcl, String name, Path from, String before) {
         cancel();
         text = kgcl;
         sourceName = name;
+        file = from;
+        note = before;
+        checkFailed = false;
         setSource(name);
         setMessage("Checking…");
         applyAll.setEnabled(false);
@@ -418,7 +523,7 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
         SwingWorker<ReviewSession, Void> started = new SwingWorker<ReviewSession, Void>() {
             @Override
             protected ReviewSession doInBackground() {
-                // As in the Apply dialog, Protégé's current reasoner; only deepen and shallow use it.
+                // Protégé's current reasoner; only deepen and shallow use it.
                 ReviewSession built = ReviewSession.open(kgcl, modelManager.getActiveOntology(),
                                                          modelManager.getReasoner());
                 startedHandoff.built(built);
@@ -435,10 +540,16 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
         };
         worker = started;
         handoff = startedHandoff;
+        showRecheck();
         started.execute();
     }
 
     private void finished(SwingWorker<ReviewSession, Void> done) {
+        showResult(done);
+        showRecheck();
+    }
+
+    private void showResult(SwingWorker<ReviewSession, Void> done) {
         ReviewSession session;
         try {
             session = done.get();
@@ -455,14 +566,73 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
                 logger.error("KGCL preview failed", cause);
                 // Most likely the ontology was edited while it was read.
                 setMessage("The check failed (" + cause + "). Try Re-check.");
-                slotCards.show(slot, OUT_OF_DATE);
+                checkFailed = true;
             }
             return;
         }
         show(session);
     }
 
+    private String whyEmpty() {
+        return model.getSession() == null ? null : whyEmpty(hidden(), !search.getText().isBlank());
+    }
+
+    /** How many lines each unticked box hides. */
+    private Map<String, Integer> hidden() {
+        Map<String, Integer> hidden = new LinkedHashMap<>();
+        ReviewSession session = model.getSession();
+        counts.forEach((statuses, box) -> {
+            int count = session == null ? 0 : statuses.stream().mapToInt(session::getCount).sum();
+            if (!box.isSelected() && count > 0) {
+                hidden.put(box.getText().replaceFirst(" \\([^(]*\\)$", ""), count);
+            }
+        });
+        return hidden;
+    }
+
+    /** @param hidden the lines each unticked box hides, by the box's name */
+    static String whyEmpty(Map<String, Integer> hidden, boolean searching) {
+        if (searching) {
+            return "No line matches the search" + (hidden.isEmpty() ? "." : ", or it is hidden by an unticked box above.");
+        }
+        int lines = hidden.values().stream().mapToInt(Integer::intValue).sum();
+        return hidden.isEmpty() ? null : (lines == 1 ? "1 line is" : NumberFormat.getIntegerInstance().format(lines) + " lines are")
+                + " hidden. Tick \u201c" + String.join("\u201d or \u201c", hidden.keySet()) + "\u201d above to see "
+                + (lines == 1 ? "it." : "them.");
+    }
+
+    /** What an agent can know of this view: the user sees it, the agent does not. On Swing's thread. */
+    KgclToolContracts.ReviewState state() {
+        return state(model.getSession(), worker != null, sourceName, hidden().values().stream().mapToInt(Integer::intValue).sum());
+    }
+
+    static KgclToolContracts.ReviewState state(ReviewSession session, boolean checking, String source, int hidden) {
+        if (checking) {
+            return new KgclToolContracts.ReviewState("checking", source, 0, 0, 0, 0, 0, "A list is being checked. Call again in a moment.");
+        }
+        if (session == null) {
+            return KgclToolContracts.ReviewState.EMPTY;
+        }
+        int errors = session.getCount(ReviewItem.Status.REJECTED) + session.getCount(ReviewItem.Status.SYNTAX_ERROR);
+        String status = session.isApplied() ? "applied" : session.isOutOfDate() ? "ontology_changed_since" : "waiting";
+        String next = switch (status) {
+            case "applied" -> "The user has applied this list. A new proposal can follow.";
+            case "waiting" -> "The user has not applied this list yet. A new proposal would replace it, so ask them to apply it first, with Apply all.";
+            default -> "The ontology changed after this list was checked: check with the query tools whether its changes are in it. "
+                    + "If not, the user can click Re-check and then Apply all.";
+        };
+        return new KgclToolContracts.ReviewState(status, source, session.getItems().size(), session.getCount(ReviewItem.Status.WILL_APPLY),
+                session.getCount(ReviewItem.Status.APPLIED), errors, hidden,
+                next + (hidden == 0 ? "" : " Some lines are hidden from the user by an unticked box above the table, such as \u201cwill apply\u201d. "
+                        + "If they say the review is empty, tell them to tick it."));
+    }
+
     private void show(ReviewSession session) {
+        JCheckBox toApply = counts.get(COUNTED.get(0));
+        if (!text.equals(shownText) && !toApply.isSelected()) {
+            toApply.setSelected(true);   // a new list that hides what it will do looks empty, or done
+            model.showStatuses(shownStatuses());
+        }
         ReviewSession old = model.getSession();
         if (old != null) {
             old.removeDataListener(onData);
@@ -473,11 +643,12 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
         session.addDataListener(onData);
         shownText = text;
         shownSource = sourceName;
+        shownFile = file;
         session.addOutOfDateListener(onOutOfDate);
         showCounts(session);
         detail.clear();
         int errors = session.getCount(ReviewItem.Status.SYNTAX_ERROR);
-        setMessage(numbers.format(session.getItems().size()) + " lines checked. "
+        setMessage(note + numbers.format(session.getItems().size()) + " lines checked. "
                    + (errors > 0 ? "Fix the syntax errors to apply." : "Nothing is applied yet."));
         if (session.isOutOfDate()) {
             showOutOfDate();
@@ -501,6 +672,7 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
         if (worker == null && model.getSession() != null && model.getSession().isOutOfDate()) {
             slotCards.show(slot, OUT_OF_DATE);
             applyAll.setEnabled(false);
+            showRecheck();
         }
     }
 
@@ -514,31 +686,47 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
             // Back to the list on show, if any.
             text = shownText;
             sourceName = shownSource;
+            file = shownFile;
             setSource(shownSource == null ? "No change list" : shownSource);
             slotCards.show(slot, IDLE);
             setMessage("Cancelled.");
             applyAll.setEnabled(canApplyAll(model.getSession()));
             showOutOfDate();
+            showRecheck();
         }
     }
 
-    /** Whether Apply all is on for a list on show: one is shown, it is up to date, and it has no syntax errors. */
+    /** Whether Apply all is on for a list on show: one is shown, it is up to
+     *  date and not applied yet, and it has no syntax errors. */
     static boolean canApplyAll(ReviewSession session) {
-        return session != null && !session.isOutOfDate() && session.getChangeset().canApply();
+        return session != null && !session.isOutOfDate() && !session.isApplied() && session.getChangeset().canApply();
     }
 
     private void applyAll() {
         ReviewSession session = model.getSession();
-        if (session == null || session.isOutOfDate()) {
+        if (!canApplyAll(session)) {
             return;
         }
         applyAll.setEnabled(false);
         try {
-            setMessage(KgclApplier.apply(getOWLModelManager(), session.getChangeset()));
+            KgclApplier.Outcome outcome = KgclApplier.apply(getOWLModelManager(), session.getChangeset());
+            setMessage(outcome.message());
+            if (outcome.applied()) {
+                showApplied(session);
+            }
         } catch (RuntimeException e) {
             logger.error("Applying KGCL changes failed", e);
             setMessage(ChangesetReport.applyFailed(e));
         }
+    }
+
+    /** The list stays, its lines marked applied. Any later change, an undo too, offers Re-check as usual. */
+    private void showApplied(ReviewSession session) {
+        session.markApplied();
+        descriptions.clear();
+        rearrange(model::statusesChanged);
+        showCounts(session);
+        showRecheck();
     }
 
     private void showDetail() {
@@ -571,12 +759,17 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
 
     @Override
     public void open(String kgcl, String sourceName) {
-        start(kgcl, sourceName);
+        start(kgcl, sourceName, null, "");
+    }
+
+    @Override
+    public void open(String kgcl, String sourceName, Path file) {
+        start(kgcl, sourceName, file, "");
     }
 
     @Override
     public void open(List<Change> changes, String sourceName) {
-        start(ReviewSession.textOf(changes, getOWLModelManager().getActiveOntology()), sourceName);
+        start(ReviewSession.textOf(changes, getOWLModelManager().getActiveOntology()), sourceName, null, "");
     }
 
     @Override
@@ -627,8 +820,12 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
     }
 
     private void showCounts(ReviewSession session) {
-        counts.forEach((status, box) -> box.setText(
-                countLabel(status, session == null ? 0 : session.getCount(status))));
+        saveRejected.setEnabled(session != null && session.getCount(ReviewItem.Status.REJECTED) > 0);
+        counts.forEach((statuses, box) -> {
+            boolean applied = session != null && session.isApplied() && statuses.contains(ReviewItem.Status.APPLIED);
+            int count = session == null ? 0 : statuses.stream().mapToInt(session::getCount).sum();
+            box.setText(countLabel(applied ? ReviewItem.Status.APPLIED : statuses.get(0), count));
+        });
     }
 
     /** A status check box's text, for example "will apply (4)", as in the group headers. */

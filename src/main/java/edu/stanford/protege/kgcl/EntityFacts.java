@@ -5,11 +5,14 @@ import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAnnotationAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLClass;
+import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLObject;
 import org.semanticweb.owlapi.model.OWLObjectSomeValuesFrom;
+import org.semanticweb.owlapi.model.OWLIndividual;
+import org.semanticweb.owlapi.model.OWLObjectPropertyAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLSubClassOfAxiom;
 
@@ -24,7 +27,7 @@ import java.util.Set;
 
 /**
  * What the ontology says about one entity: its annotations, its parents, its {@code some}
- * relations, and its other class axioms. Taken before a change, and after it without applying
+ * relations, and its other class axioms; for an individual, its types and links. Taken before a change, and after it without applying
  * it, the two say what the change does to the entity.
  */
 public final class EntityFacts {
@@ -34,9 +37,11 @@ public final class EntityFacts {
         ANNOTATION,
         /** A named superclass. */
         PARENT,
-        /** {@code SubClassOf(X, P some C)}, with a named C. */
+        /** A named class the individual is an instance of. */
+        TYPE,
+        /** {@code SubClassOf(X, P some C)}, with a named C, or an individual's link to another. */
         RELATION,
-        /** Any other axiom with the entity as subclass. */
+        /** Any other axiom with the entity as subclass or instance. */
         OTHER
     }
 
@@ -62,7 +67,7 @@ public final class EntityFacts {
         }
 
         /**
-         * The annotation value (a literal or an IRI), the parent or related class, or for
+         * The annotation value (a literal or an IRI), the parent, type, or related class or individual, or for
          * {@link Kind#OTHER} the axiom itself.
          */
         public OWLObject getValue() {
@@ -129,12 +134,15 @@ public final class EntityFacts {
         // Indexed lookups only (see EntityKinds): a kind the IRI is not used as gives no axioms.
         List<OWLEntity> kinds = EntityKinds.of(subject, ontology.getOWLOntologyManager().getOWLDataFactory());
         OWLClass asClass = kinds.get(0).asOWLClass();
+        OWLIndividual asIndividual = ontology.getOWLOntologyManager().getOWLDataFactory().getOWLNamedIndividual(subject);
         for (OWLOntology o : ontology.getImportsClosure()) {
             about.addAll(o.getAnnotationAssertionAxioms(subject));
             for (OWLEntity entity : kinds) {
                 about.addAll(o.getDeclarationAxioms(entity));
             }
             about.addAll(o.getSubClassAxiomsForSubClass(asClass));
+            about.addAll(o.getClassAssertionAxioms(asIndividual));
+            about.addAll(o.getObjectPropertyAssertionAxioms(asIndividual));
         }
         return about;
     }
@@ -150,7 +158,17 @@ public final class EntityFacts {
             OWLClassExpression sub = ((OWLSubClassOfAxiom) axiom).getSubClass();
             return !sub.isAnonymous() && subject.equals(sub.asOWLClass().getIRI());
         }
+        if (axiom instanceof OWLClassAssertionAxiom) {
+            return isNamed(subject, ((OWLClassAssertionAxiom) axiom).getIndividual());
+        }
+        if (axiom instanceof OWLObjectPropertyAssertionAxiom) {
+            return isNamed(subject, ((OWLObjectPropertyAssertionAxiom) axiom).getSubject());
+        }
         return false;
+    }
+
+    private static boolean isNamed(IRI iri, OWLIndividual individual) {
+        return individual.isNamed() && iri.equals(individual.asOWLNamedIndividual().getIRI());
     }
 
     private static EntityFacts of(IRI subject, Set<OWLAxiom> about) {
@@ -164,6 +182,10 @@ public final class EntityFacts {
                 facts.add(new Fact(Kind.ANNOTATION, a.getProperty().getIRI(), a.getValue()));
             } else if (axiom instanceof OWLSubClassOfAxiom) {
                 facts.add(subClassFact((OWLSubClassOfAxiom) axiom));
+            } else if (axiom instanceof OWLClassAssertionAxiom) {
+                facts.add(typeFact((OWLClassAssertionAxiom) axiom));
+            } else if (axiom instanceof OWLObjectPropertyAssertionAxiom) {
+                facts.add(linkFact((OWLObjectPropertyAssertionAxiom) axiom));
             }
         }
         // An entity used without a declaration still exists, as far as the user is concerned.
@@ -183,6 +205,19 @@ public final class EntityFacts {
             }
         }
         return new Fact(Kind.OTHER, null, axiom.getAxiomWithoutAnnotations());
+    }
+
+    private static Fact typeFact(OWLClassAssertionAxiom axiom) {
+        OWLClassExpression type = axiom.getClassExpression();
+        return type.isAnonymous() ? new Fact(Kind.OTHER, null, axiom.getAxiomWithoutAnnotations())
+                                  : new Fact(Kind.TYPE, null, type.asOWLClass());
+    }
+
+    private static Fact linkFact(OWLObjectPropertyAssertionAxiom axiom) {
+        return axiom.getProperty().isAnonymous() || !axiom.getObject().isNamed()
+                ? new Fact(Kind.OTHER, null, axiom.getAxiomWithoutAnnotations())
+                : new Fact(Kind.RELATION, axiom.getProperty().asOWLObjectProperty().getIRI(),
+                           axiom.getObject().asOWLNamedIndividual());
     }
 
     public IRI getSubject() {

@@ -32,7 +32,7 @@ class KgclFilesTest {
 
     private static String rejectedText(KgclChangeset cs) throws IOException {
         StringWriter out = new StringWriter();
-        KgclFiles.writeRejected(cs, out);
+        KgclFiles.writeRejected(cs.getRejectedChanges(), cs.getPrefixManager(), out);
         return out.toString().replace("\r\n", "\n");
     }
 
@@ -82,7 +82,7 @@ class KgclFilesTest {
     void theRejectedFileCanBeReadAgain() throws IOException {
         KgclChangeset cs = pizza.prepare(MIXED);
         Path file = dir.resolve("changes.kgcl.rej");
-        KgclFiles.writeRejected(cs, file);
+        KgclFiles.writeRejected(cs.getRejectedChanges(), cs.getPrefixManager(), file);
 
         KgclChangeset again = pizza.prepare(KgclFiles.read(file));
 
@@ -100,7 +100,7 @@ class KgclFilesTest {
     void unicodeInRejectedChangesSurvives() throws IOException {
         KgclChangeset cs = pizza.prepare("rename pizza:Pizza from 'pizza ñ' to 'pizza 日本'");
         Path file = dir.resolve("unicode.rej");
-        KgclFiles.writeRejected(cs, file);
+        KgclFiles.writeRejected(cs.getRejectedChanges(), cs.getPrefixManager(), file);
 
         assertTrue(new String(Files.readAllBytes(file), StandardCharsets.UTF_8).contains("pizza 日本"));
     }
@@ -138,7 +138,7 @@ class KgclFilesTest {
             public void close() { closed[0] = true; }
         };
 
-        org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> KgclFiles.writeRejected(cs, full));
+        org.junit.jupiter.api.Assertions.assertThrows(IOException.class, () -> KgclFiles.writeRejected(cs.getRejectedChanges(), cs.getPrefixManager(), full));
         assertTrue(closed[0], "the writer must be closed after a failure");
     }
 

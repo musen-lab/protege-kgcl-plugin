@@ -3,8 +3,12 @@ package edu.stanford.protege.kgcl;
 import org.protege.editor.owl.model.ChangeListMinimizer;
 import org.protege.editor.owl.model.OWLModelManager;
 
-/** Applies a prepared change list in Protégé: the Apply KGCL dialog and the review view share it. */
+/** Applies a prepared change list in Protégé, for the review view. */
 final class KgclApplier {
+
+    /** Whether the ontology was changed, and the message to show. */
+    record Outcome(boolean applied, String message) {
+    }
 
     private KgclApplier() {
     }
@@ -14,18 +18,17 @@ final class KgclApplier {
      * Edit → Undo takes back. Applies nothing if anything stops the list (see
      * {@link KgclChangeset#canApply()}).
      *
-     * @return The message to show.
      * @throws RuntimeException If Protégé could not apply the changes.
      */
-    static String apply(OWLModelManager modelManager, KgclChangeset cs) {
+    static Outcome apply(OWLModelManager modelManager, KgclChangeset cs) {
         if (!cs.canApply()) {
-            return "Nothing applied. " + ChangesetReport.summary(cs);
+            return new Outcome(false, "Nothing applied. " + ChangesetReport.summary(cs));
         }
         // Protégé applies the changes after the same minimisation, so this is what it will apply.
         int applied = new ChangeListMinimizer().getMinimisedChanges(cs.getOwlChanges()).size();
         if (applied > 0) {
             modelManager.applyChanges(cs.getOwlChanges());
         }
-        return ChangesetReport.applied(cs, applied);
+        return new Outcome(applied > 0, ChangesetReport.applied(cs, applied));
     }
 }

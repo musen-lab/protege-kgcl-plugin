@@ -2,12 +2,15 @@ package edu.stanford.protege.kgcl;
 
 import org.incenp.obofoundry.kgcl.KGCLSyntaxError;
 import org.incenp.obofoundry.kgcl.KGCLTextTranslator;
+import org.incenp.obofoundry.kgcl.RejectedChange;
 import org.incenp.obofoundry.kgcl.model.Change;
 import org.incenp.obofoundry.kgcl.model.EdgeChange;
 import org.incenp.obofoundry.kgcl.model.NodeChange;
+import org.incenp.obofoundry.kgcl.model.NodeCreation;
 import org.incenp.obofoundry.kgcl.model.Node;
 import org.semanticweb.owlapi.model.IRI;
 import org.semanticweb.owlapi.model.OWLAxiom;
+import org.semanticweb.owlapi.model.OWLClassAssertionAxiom;
 import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLOntology;
@@ -40,7 +43,7 @@ import java.util.function.Consumer;
  * {@link #close()}, to say when the preview is out of date.
  *
  * Other code can attach its own data to an item ({@link #putData}), for example T7.1's flag and
- * note; the items themselves do not change.
+ * note. The items themselves change only when the list is applied ({@link #markApplied}).
  */
 public final class ReviewSession {
 
@@ -62,13 +65,14 @@ public final class ReviewSession {
     private final OWLOntology ontology;
     private final KgclChangeset changeset;
     private final List<ReviewItem> items;
-    private final Map<ReviewItem.Status, Integer> counts;
+    private Map<ReviewItem.Status, Integer> counts;
     private final Set<OWLOntology> watched;
     private final OWLOntologyChangeListener changeListener = this::ontologiesChanged;
     private final List<Runnable> outOfDateListeners = new CopyOnWriteArrayList<>();
     private final Map<ReviewItem, Map<DataKey<?>, Object>> data = new HashMap<>();
     private final List<Consumer<ReviewItem>> dataListeners = new CopyOnWriteArrayList<>();
     private volatile boolean outOfDate;
+    private boolean applied;
     private boolean closed;
 
     private ReviewSession(String kgcl, OWLOntology ontology, KgclChangeset changeset, List<ReviewItem> items) {
@@ -76,15 +80,19 @@ public final class ReviewSession {
         this.ontology = ontology;
         this.changeset = changeset;
         this.items = Collections.unmodifiableList(items);
+        this.counts = count(items);
+        // The preview also read the imported ontologies.
+        this.watched = new HashSet<>(ontology.getImportsClosure());
+        ontology.getOWLOntologyManager().addOntologyChangeListener(changeListener);
+    }
+
+    private static Map<ReviewItem.Status, Integer> count(List<ReviewItem> items) {
         Map<ReviewItem.Status, Integer> counts = new EnumMap<>(ReviewItem.Status.class);
         for (ReviewItem.Status status : ReviewItem.Status.values()) {
             counts.put(status, 0);
         }
         items.forEach(item -> counts.merge(item.getStatus(), 1, Integer::sum));
-        this.counts = Collections.unmodifiableMap(counts);
-        // The preview also read the imported ontologies.
-        this.watched = new HashSet<>(ontology.getImportsClosure());
-        ontology.getOWLOntologyManager().addOntologyChangeListener(changeListener);
+        return Collections.unmodifiableMap(counts);
     }
 
     /**
@@ -150,7 +158,7 @@ public final class ReviewSession {
                 (change.isAddAxiom() ? added : removed).add(change.getAxiom());
             }
             byLine.computeIfAbsent(result.getLine(), k -> new ArrayList<>()).add(
-                    new Draft(result.getChange(), statusOf(result), result.getRejectionReason(), added, removed));
+                    new Draft(result.getChange(), statusOf(result, ontology), result.getRejectionReason(), added, removed));
         }
 
         List<ReviewItem> items = new ArrayList<>();
@@ -179,7 +187,7 @@ public final class ReviewSession {
                 }
             }
         }
-        // The parents the list gives each class, collected once: looking them up per item is quadratic.
+        // The parents the list gives each class, and the types it gives each individual, collected once: looking them up per item is quadratic.
         Map<IRI, List<IRI>> parents = new HashMap<>();
         for (ReviewItem item : items) {
             for (OWLAxiom axiom : item.getAddedAxioms()) {
@@ -188,6 +196,12 @@ public final class ReviewSession {
                     if (!sub.getSubClass().isAnonymous() && !sub.getSuperClass().isAnonymous()) {
                         parents.computeIfAbsent(sub.getSubClass().asOWLClass().getIRI(), k -> new ArrayList<>())
                                .add(sub.getSuperClass().asOWLClass().getIRI());
+                    }
+                } else if (axiom instanceof OWLClassAssertionAxiom) {
+                    OWLClassAssertionAxiom type = (OWLClassAssertionAxiom) axiom;
+                    if (type.getIndividual().isNamed() && !type.getClassExpression().isAnonymous()) {
+                        parents.computeIfAbsent(type.getIndividual().asOWLNamedIndividual().getIRI(), k -> new ArrayList<>())
+                               .add(type.getClassExpression().asOWLClass().getIRI());
                     }
                 }
             }
@@ -251,14 +265,24 @@ public final class ReviewSession {
         }
     }
 
-    private static ReviewItem.Status statusOf(KgclChangeset.Result result) {
+    private static ReviewItem.Status statusOf(KgclChangeset.Result result, OWLOntology ontology) {
         if (result.isRejected()) {
-            return ReviewItem.Status.REJECTED;
+            return createsExisting(result, ontology) ? ReviewItem.Status.ALREADY_EXISTS : ReviewItem.Status.REJECTED;
         }
         if (result.isAlreadyTrue()) {
             return ReviewItem.Status.ALREADY_TRUE;
         }
         return result.hasNoEffect() ? ReviewItem.Status.NOTHING_TO_DO : ReviewItem.Status.WILL_APPLY;
+    }
+
+    /**
+     * Whether a line is rejected only because it creates what the ontology already has, as after
+     * applying the same list. Not when an earlier line of the list creates it: that is a mistake
+     * in the list. KGCL-Java gives its reasons as text only, hence the comparison.
+     */
+    private static boolean createsExisting(KgclChangeset.Result result, OWLOntology ontology) {
+        return result.getChange() instanceof NodeCreation && result.getRejectionReason().endsWith("already exists")
+               && inOntology(subjectOf(result.getChange()), ontology);
     }
 
     private static IRI subjectOf(Change change) {
@@ -298,8 +322,26 @@ public final class ReviewSession {
     }
 
     /**
-     * True once the ontology (or one it imports) has changed since the session was opened,
-     * including by applying this list. The items may then be wrong; {@link #recheck} makes a new
+     * Says that this list has just been applied to the ontology: its "will apply" lines become
+     * "applied". The session is then up to date again, and goes out of date with the next change,
+     * an undo included. On the Swing thread, like the view.
+     */
+    public void markApplied() {
+        items.forEach(item -> item.listApplied(
+                item.getSubject() != null && inOntology(item.getSubject(), ontology) ? item.getSubject() : item.getFollow()));
+        counts = count(items);
+        applied = true;
+        outOfDate = false;
+    }
+
+    /** True once the list has been applied ({@link #markApplied}); it cannot be applied again. */
+    public boolean isApplied() {
+        return applied;
+    }
+
+    /**
+     * True once the ontology (or one it imports) has changed since the session was opened, or
+     * since {@link #markApplied}. The items may then be wrong; {@link #recheck} makes a new
      * session. Nothing is re-checked automatically.
      */
     public boolean isOutOfDate() {
@@ -307,7 +349,7 @@ public final class ReviewSession {
     }
 
     /**
-     * Runs once, when the session becomes out of date, on the thread that changed the ontology
+     * Runs each time the session becomes out of date (once, and once more after {@link #markApplied}), on the thread that changed the ontology
      * (in Protégé, the Swing event thread).
      */
     public void addOutOfDateListener(Runnable listener) {
@@ -363,6 +405,20 @@ public final class ReviewSession {
     /** Every line with a change or a syntax error, in the order of the text. */
     public List<ReviewItem> getItems() {
         return items;
+    }
+
+    /**
+     * The lines that were rejected, with the reasons, to save and fix later. Without those that only
+     * create what the ontology has ("already exists"): there is nothing to fix in them.
+     */
+    List<RejectedChange> getRejected() {
+        List<RejectedChange> rejected = new ArrayList<>();
+        for (ReviewItem item : items) {
+            if (item.getStatus() == ReviewItem.Status.REJECTED) {
+                rejected.add(new RejectedChange(item.getChange(), item.getReason()));
+            }
+        }
+        return rejected;
     }
 
     /** How many items have a status. */

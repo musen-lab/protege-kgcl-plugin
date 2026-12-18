@@ -22,7 +22,7 @@ class RejectionsTest {
         assertEquals(1, cs.getRejectedChanges().size());
         assertEquals("change definition of pizza:American to \"A pizza with pepperoni.\"",
                      cs.render(cs.getRejectedChanges().get(0).getChange()));
-        assertTrue(ChangesetReport.details(cs, Object::toString)
+        assertTrue(ChangesetDetails.details(cs, Object::toString)
                                   .startsWith("Rejected: change definition of pizza:American"));
     }
 
@@ -30,7 +30,7 @@ class RejectionsTest {
     void theSavedRejectedFileHoldsTheChangeAsWritten() throws IOException {
         KgclChangeset cs = pizza.prepare("change definition of pizza:American to 'A pizza with pepperoni.'");
         StringWriter out = new StringWriter();
-        KgclFiles.writeRejected(cs, out);
+        KgclFiles.writeRejected(cs.getRejectedChanges(), cs.getPrefixManager(), out);
 
         assertTrue(out.toString().contains("change definition of pizza:American"), out.toString());
         assertFalse(out.toString().contains("remove definition"), out.toString());

@@ -117,7 +117,7 @@ final class KgclFeedback {
                 }
                 // run5: the model invented <http://example.org#...> IRIs; every check passed.
                 String namespace = IRI.create(id).getNamespace();
-                if (!namespacesOf(ontology).contains(namespace)) {
+                if (!namespacesOf(ontology).contains(namespace) && !isInOwnNamespace(id, ontology)) {
                     byLine.putIfAbsent(line, new Problem(line, "unfamiliar_namespace", text, List.of(), 0,
                             String.format(HINT_NAMESPACE, namespace, usualNamespace(ontology))));
                     continue;
@@ -161,12 +161,33 @@ final class KgclFeedback {
         return namespaces;
     }
 
-    /** The namespace most of the ontology's own classes use: where new ones should go. */
+    /**
+     * Whether an IRI is under the ontology's own IRI: {@code <ontology>#...} or {@code <ontology>/...}.
+     * A new ontology has no entities yet, so its own IRI is the only sign of where they belong.
+     */
+    static boolean isInOwnNamespace(String id, OWLOntology ontology) {
+        return ontology.getOntologyID().getOntologyIRI().map(IRI::toString)
+                .filter(own -> own.endsWith("#") || own.endsWith("/")
+                        ? id.startsWith(own) : id.startsWith(own + "#") || id.startsWith(own + "/"))
+                .isPresent();
+    }
+
+    /** {@code <ontology>#}, where Protégé also puts new entities by default; "(none)" without an IRI. */
+    private static String ownNamespace(OWLOntology ontology) {
+        return ontology.getOntologyID().getOntologyIRI().map(IRI::toString)
+                .map(own -> own.endsWith("#") || own.endsWith("/") ? own : own + "#").orElse("(none)");
+    }
+
+    /**
+     * The namespace most of the ontology's own classes use: where new ones should go. Without any
+     * classes, the ontology's own.
+     */
     static String usualNamespace(OWLOntology ontology) {
         Map<String, Long> counts = new HashMap<>();
         ontology.classesInSignature(Imports.EXCLUDED).filter(c -> !c.isBuiltIn())
                 .forEach(c -> counts.merge(c.getIRI().getNamespace(), 1L, Long::sum));
-        return counts.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("(none)");
+        return counts.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey)
+                .orElseGet(() -> ownNamespace(ontology));
     }
 
     private static String textOf(String[] lines, int line) {

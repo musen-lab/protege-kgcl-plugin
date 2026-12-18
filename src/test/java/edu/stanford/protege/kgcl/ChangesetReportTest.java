@@ -26,7 +26,7 @@ class ChangesetReportTest {
     }
 
     private String details(KgclChangeset cs) {
-        return ChangesetReport.details(cs, axiom -> axiom.getAxiomType().getName());
+        return ChangesetDetails.details(cs, axiom -> axiom.getAxiomType().getName());
     }
 
     @Test
@@ -86,24 +86,11 @@ class ChangesetReportTest {
     }
 
     @Test
-    void thePreviewSaysNothingChangedYet() {
-        assertEquals("Preview: 1 KGCL change → 1 OWL change. Nothing changes until you click Apply.",
-                     ChangesetReport.preview(prepare("create edge pizza:Margherita rdfs:subClassOf pizza:NamedPizza")));
-    }
-
-    @Test
-    void thePreviewAddsNothingWhenNothingCanBeApplied() {
-        KgclChangeset cs = prepare("rename pizza:Pizza from 'nope' to 'pie'");
-
-        assertEquals(ChangesetReport.summary(cs), ChangesetReport.preview(cs));
-    }
-
-    @Test
     void afterApplyRejectedChangesWereSkipped() {
         KgclChangeset cs = prepare("rename pizza:Pizza from 'nope' to 'pie'\n"
                                    + "create edge pizza:Margherita rdfs:subClassOf pizza:NamedPizza");
 
-        assertEquals("Applied: 2 KGCL changes → 1 OWL change. 1 rejected change was skipped. Edit → Undo reverts it.",
+        assertEquals("Applied: 1 KGCL change → 1 OWL change. 1 rejected change was skipped. Edit → Undo reverts it.",
                      ChangesetReport.applied(cs, 1));
     }
 

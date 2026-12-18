@@ -30,7 +30,7 @@ public final class ProposeKgclToolFactory implements AgentToolFactory<Proposal, 
         return tool(() -> KgclAgentTools.onSwing(() -> new Context(
                         editorKit.getOWLModelManager().getActiveOntology(), editorKit.getOWLModelManager().getReasoner())),
                 kgcl -> KgclAgentTools.onSwing(() -> {
-                    KgclReviewTab.review(editorKit, kgcl, "propose_kgcl");
+                    KgclReviewTab.review(editorKit, kgcl, "Proposed in the chat");
                     return null;
                 }));
     }

@@ -2,6 +2,7 @@ package edu.stanford.protege.kgcl;
 
 import org.protege.editor.owl.OWLEditorKit;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -44,13 +45,21 @@ public final class KgclReviews {
         return views.get(editorKit);
     }
 
-    /** Opens a KGCL text in a window's view, or, when it has none yet, in the next one that opens there. */
     static void open(Object editorKit, String kgcl, String sourceName) {
+        open(editorKit, kgcl, sourceName, null);
+    }
+
+    /**
+     * Opens a KGCL text in a window's view, or, when it has none yet, in the next one that opens there.
+     *
+     * @param file The file the text was read from, or null.
+     */
+    static void open(Object editorKit, String kgcl, String sourceName, Path file) {
         KgclReview review = views.get(editorKit);
         if (review != null) {
-            review.open(kgcl, sourceName);
+            review.open(kgcl, sourceName, file);
         } else {
-            waiting.put(editorKit, view -> view.open(kgcl, sourceName));
+            waiting.put(editorKit, view -> view.open(kgcl, sourceName, file));
         }
     }
 

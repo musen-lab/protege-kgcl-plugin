@@ -59,7 +59,7 @@ public final class OpenKgclFileToolFactory implements AgentToolFactory<OpenFile,
             String kgcl = KgclFiles.read(file);
             KgclFileChoices.remember(file);
             String name = file.getFileName().toString();
-            KgclAgentTools.onSwing(() -> { KgclReviewTab.review(editorKit, kgcl, name); return null; });
+            KgclAgentTools.onSwing(() -> { KgclReviewTab.review(editorKit, kgcl, name, file); return null; });
             return new OpenResult("opened", name, kgcl.lines().count(),
                     "Tell the user the list is open in the KGCL Review tab, where they check each line and apply.");
         });

@@ -38,12 +38,14 @@ class KgclApplierTest {
                                          + "rename pizza:Pizza from 'nope' to 'pie'\n"
                                          + "delete pizza:American");
 
-        String message = KgclApplier.apply(modelManager, cs);
+        KgclApplier.Outcome outcome = KgclApplier.apply(modelManager, cs);
 
+        assertTrue(outcome.applied());
         assertEquals(1, calls.size(), "one applyChanges call is one undo step");
         assertEquals(cs.getOwlChanges(), calls.get(0));
         assertFalse(pizza.ontology.containsClassInSignature(IRI.create(Pizza.NS + "American")));
-        assertTrue(message.startsWith("Applied"), message);
+        assertTrue(outcome.message().startsWith("Applied: 2 KGCL changes"), outcome.message());
+        assertTrue(outcome.message().contains("1 rejected change was skipped"), outcome.message());
     }
 
     @Test
@@ -51,9 +53,10 @@ class KgclApplierTest {
         KgclChangeset cs = pizza.prepare("create exact synonym 'a' for pizza:Margherita\n"
                                          + "renam pizza:Pizza from 'pizza' to 'x'");
 
-        String message = KgclApplier.apply(modelManager, cs);
+        KgclApplier.Outcome outcome = KgclApplier.apply(modelManager, cs);
 
+        assertFalse(outcome.applied());
         assertTrue(calls.isEmpty());
-        assertTrue(message.startsWith("Nothing applied."), message);
+        assertTrue(outcome.message().startsWith("Nothing applied."), outcome.message());
     }
 }

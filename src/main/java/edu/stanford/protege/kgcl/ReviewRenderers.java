@@ -32,8 +32,11 @@ final class ReviewRenderers {
     static final Map<ReviewItem.Status, Icon> STATUS_ICONS = new EnumMap<>(ReviewItem.Status.class);
 
     static {
-        STATUS_ICONS.put(ReviewItem.Status.WILL_APPLY, new GlyphIcon("✓", new Color(0x2E7D32)));
+        // The tick is for what has been done, not for what will be.
+        STATUS_ICONS.put(ReviewItem.Status.WILL_APPLY, new GlyphIcon("→", new Color(0x1A5FB4)));
+        STATUS_ICONS.put(ReviewItem.Status.APPLIED, new GlyphIcon("✓", new Color(0x2E7D32)));
         STATUS_ICONS.put(ReviewItem.Status.ALREADY_TRUE, new GlyphIcon("=", Color.GRAY));
+        STATUS_ICONS.put(ReviewItem.Status.ALREADY_EXISTS, new GlyphIcon("≡", Color.GRAY));
         STATUS_ICONS.put(ReviewItem.Status.NOTHING_TO_DO, new GlyphIcon("–", Color.GRAY));
         STATUS_ICONS.put(ReviewItem.Status.REJECTED, new GlyphIcon("✕", new Color(0xC62828)));
         STATUS_ICONS.put(ReviewItem.Status.SYNTAX_ERROR, new GlyphIcon("!", new Color(0xC62828)));
