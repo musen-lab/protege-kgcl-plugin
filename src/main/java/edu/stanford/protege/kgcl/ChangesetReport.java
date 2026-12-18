@@ -50,7 +50,8 @@ final class ChangesetReport {
         if (appliedOwlChanges == 0) {
             return "Nothing applied: the changes cancel each other out.";
         }
-        String status = "Applied: " + count(cs.getChanges().size(), "KGCL change") + " → "
+        int changing = (int) cs.getResults().stream().filter(result -> !result.getOwlChanges().isEmpty()).count();
+        String status = "Applied: " + count(changing, "KGCL change") + " → "
                 + count(appliedOwlChanges, "OWL change") + ".";
         int rejected = cs.getRejectedChanges().size();
         if (rejected > 0) {

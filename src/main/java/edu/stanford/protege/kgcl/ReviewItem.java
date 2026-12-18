@@ -9,13 +9,17 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
-/** One line of a change list under review: what it says, and what it would do. */
+/** One line of a change list under review: what it says, and what it would do (or, once applied, did). */
 public final class ReviewItem {
 
-    /** What a line would do, if the list were applied now. */
+    /** What a line would do, if the list were applied now; or that it was applied. */
     public enum Status {
         WILL_APPLY("will apply"),
+        /** The list was applied, and this line with it. */
+        APPLIED("applied"),
         ALREADY_TRUE("already true"),
+        /** A creation of an entity the ontology already has. It is skipped, but nothing is wrong. */
+        ALREADY_EXISTS("already exists"),
         NOTHING_TO_DO("nothing to do"),
         REJECTED("rejected"),
         SYNTAX_ERROR("syntax error");
@@ -36,13 +40,13 @@ public final class ReviewItem {
     private final int line;
     private final String text;
     private final Change change;
-    private final Status status;
+    private Status status;     // changes once at most, when the list is applied
     private final String reason;
     private final List<OWLAxiom> added;
     private final List<OWLAxiom> removed;
     private final IRI subject;
     private final Set<OWLEntity> entities;
-    private final IRI follow;
+    private IRI follow;
     private final List<Integer> usesCreatedOn;
 
     ReviewItem(int position, int line, String text, Change change, Status status, String reason,
@@ -71,6 +75,18 @@ public final class ReviewItem {
     ReviewItem withLinks(IRI follow, List<Integer> usesCreatedOn) {
         return new ReviewItem(position, line, text, change, status, reason, added, removed, subject, entities,
                               follow, usesCreatedOn);
+    }
+
+    /**
+     * The list was applied: a line that would apply now says so.
+     *
+     * @param follow What the hierarchy should show for this item from now on.
+     */
+    void listApplied(IRI follow) {
+        if (status == Status.WILL_APPLY) {
+            status = Status.APPLIED;
+        }
+        this.follow = follow;
     }
 
     /** 1-based, in the order of the list. */
@@ -107,12 +123,12 @@ public final class ReviewItem {
         return reason;
     }
 
-    /** The axioms applying the line would add. */
+    /** The axioms applying the line would add (or added). */
     public List<OWLAxiom> getAddedAxioms() {
         return added;
     }
 
-    /** The axioms applying the line would remove. */
+    /** The axioms applying the line would remove (or removed). */
     public List<OWLAxiom> getRemovedAxioms() {
         return removed;
     }

@@ -48,7 +48,7 @@ import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
@@ -91,8 +91,15 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
     private ChangeDetailPanel detail;
     private final JLabel source = new JLabel("No change list");
     private final JLabel message = new JLabel(" ");
-    // Each status's count, and whether its lines are shown.
-    private final Map<ReviewItem.Status, JCheckBox> counts = new EnumMap<>(ReviewItem.Status.class);
+    // The counts, and whether their lines are shown. Two pairs of statuses share a box, so the row is
+    // no wider for them: a list has lines that will apply or that were applied, never both, and a
+    // creation of something that already exists counts as already true.
+    private static final List<List<ReviewItem.Status>> COUNTED = List.of(
+            List.of(ReviewItem.Status.WILL_APPLY, ReviewItem.Status.APPLIED),
+            List.of(ReviewItem.Status.ALREADY_TRUE, ReviewItem.Status.ALREADY_EXISTS),
+            List.of(ReviewItem.Status.NOTHING_TO_DO), List.of(ReviewItem.Status.REJECTED),
+            List.of(ReviewItem.Status.SYNTAX_ERROR));
+    private final Map<List<ReviewItem.Status>, JCheckBox> counts = new LinkedHashMap<>();
     private final JTextField search = new JTextField();
     private final JComboBox<String> groupBy = new JComboBox<>(GROUPINGS);
     private final JLabel position = new JLabel();
@@ -211,14 +218,16 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
         JPanel actions = row(open, paste, edit, Box.createHorizontalStrut(8), source, Box.createHorizontalStrut(8),
                              slot, applyAll, extraActions, Box.createHorizontalGlue());
         JPanel status = row();
-        for (ReviewItem.Status st : ReviewItem.Status.values()) {
-            // Sized for the largest count, so nothing shifts as numbers change. Unticked hides the status's lines.
-            JCheckBox count = new JCheckBox(countLabel(st, 888_888), true);
+        for (List<ReviewItem.Status> st : COUNTED) {
+            // Sized for the largest count, so nothing shifts as numbers change. Unticked hides the status's
+            // lines. The first status of a pair has the longer name ("will apply", not "applied").
+            JCheckBox count = new JCheckBox(countLabel(st.get(0), 888_888), true);
             fixWidth(count, count.getPreferredSize().width + 12);
             count.addActionListener(e -> rearrange(() -> model.showStatuses(shownStatuses())));
             counts.put(st, count);
             status.add(count);
         }
+        counts.get(COUNTED.get(1)).setToolTipText("Also creations of entities that already exist");
         status.add(message);
         status.add(Box.createHorizontalGlue());
         JPanel bar = new JPanel();
@@ -323,9 +332,9 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
 
     private List<ReviewItem.Status> shownStatuses() {
         List<ReviewItem.Status> shown = new ArrayList<>();
-        counts.forEach((status, box) -> {
+        counts.forEach((statuses, box) -> {
             if (box.isSelected()) {
-                shown.add(status);
+                shown.addAll(statuses);
             }
         });
         return shown;
@@ -522,23 +531,36 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
         }
     }
 
-    /** Whether Apply all is on for a list on show: one is shown, it is up to date, and it has no syntax errors. */
+    /** Whether Apply all is on for a list on show: one is shown, it is up to
+     *  date and not applied yet, and it has no syntax errors. */
     static boolean canApplyAll(ReviewSession session) {
-        return session != null && !session.isOutOfDate() && session.getChangeset().canApply();
+        return session != null && !session.isOutOfDate() && !session.isApplied() && session.getChangeset().canApply();
     }
 
     private void applyAll() {
         ReviewSession session = model.getSession();
-        if (session == null || session.isOutOfDate()) {
+        if (!canApplyAll(session)) {
             return;
         }
         applyAll.setEnabled(false);
         try {
-            setMessage(KgclApplier.apply(getOWLModelManager(), session.getChangeset()));
+            KgclApplier.Outcome outcome = KgclApplier.apply(getOWLModelManager(), session.getChangeset());
+            setMessage(outcome.message());
+            if (outcome.applied()) {
+                showApplied(session);
+            }
         } catch (RuntimeException e) {
             logger.error("Applying KGCL changes failed", e);
             setMessage(ChangesetReport.applyFailed(e));
         }
+    }
+
+    /** The list stays, its lines marked applied. Any later change, an undo too, makes it out of date as usual. */
+    private void showApplied(ReviewSession session) {
+        session.markApplied();
+        descriptions.clear();
+        rearrange(model::statusesChanged);
+        showCounts(session);
     }
 
     private void showDetail() {
@@ -627,8 +649,11 @@ public class KgclReviewView extends AbstractOWLViewComponent implements KgclRevi
     }
 
     private void showCounts(ReviewSession session) {
-        counts.forEach((status, box) -> box.setText(
-                countLabel(status, session == null ? 0 : session.getCount(status))));
+        counts.forEach((statuses, box) -> {
+            boolean applied = session != null && session.isApplied() && statuses.contains(ReviewItem.Status.APPLIED);
+            int count = session == null ? 0 : statuses.stream().mapToInt(session::getCount).sum();
+            box.setText(countLabel(applied ? ReviewItem.Status.APPLIED : statuses.get(0), count));
+        });
     }
 
     /** A status check box's text, for example "will apply (4)", as in the group headers. */

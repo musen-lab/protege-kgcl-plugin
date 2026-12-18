@@ -168,6 +168,11 @@ final class ReviewTableModel extends AbstractTableModel {
         arrange();
     }
 
+    /** The items' statuses changed (the list was applied): filters, sorts and groups them again. */
+    void statusesChanged() {
+        arrange();
+    }
+
     ReviewSession getSession() {
         return session;
     }

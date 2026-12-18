@@ -124,8 +124,14 @@ final class ChangeDescriber implements IChangeVisitor<ChangeDescription> {
         this.ontology = ontology;
         this.names = names;
         this.subject = item.getSubject();
-        this.before = EntityFacts.before(subject, ontology);
-        this.after = EntityFacts.after(subject, ontology, item.getAddedAxioms(), item.getRemovedAxioms());
+        if (item.getStatus() == ReviewItem.Status.APPLIED) {
+            // The ontology is now the "after"; taking the line's axioms back gives the "before".
+            this.before = EntityFacts.after(subject, ontology, item.getRemovedAxioms(), item.getAddedAxioms());
+            this.after = EntityFacts.before(subject, ontology);
+        } else {
+            this.before = EntityFacts.before(subject, ontology);
+            this.after = EntityFacts.after(subject, ontology, item.getAddedAxioms(), item.getRemovedAxioms());
+        }
         this.added = after.notIn(before);
         this.removed = before.notIn(after);
         List<Integer> lines = item.getUsesCreatedOn();
@@ -142,7 +148,7 @@ final class ChangeDescriber implements IChangeVisitor<ChangeDescription> {
      * @param names How to name an entity; in Protégé, the user's chosen rendering.
      */
     static ChangeDescription describe(ReviewItem item, OWLOntology ontology, Function<IRI, String> names) {
-        if (item.getStatus() != ReviewItem.Status.WILL_APPLY) {
+        if (!changesSomething(item)) {
             // The line, the reason (ReviewItem.getReason), and nothing after.
             return new ChangeDescription(item, item.getText(), null, null, List.of(), List.of(), true);
         }
@@ -152,9 +158,13 @@ final class ChangeDescriber implements IChangeVisitor<ChangeDescription> {
         return item.getChange().accept(new ChangeDescriber(item, ontology, names, true));
     }
 
+    private static boolean changesSomething(ReviewItem item) {
+        return item.getStatus() == ReviewItem.Status.WILL_APPLY || item.getStatus() == ReviewItem.Status.APPLIED;
+    }
+
     /** The one-line summary of {@link #describe}, without the work only the detail needs. */
     static String summarize(ReviewItem item, OWLOntology ontology, Function<IRI, String> names) {
-        if (item.getStatus() != ReviewItem.Status.WILL_APPLY || item.getSubject() == null) {
+        if (!changesSomething(item) || item.getSubject() == null) {
             return item.getText();
         }
         return item.getChange().accept(new ChangeDescriber(item, ontology, names, false)).getSummary();

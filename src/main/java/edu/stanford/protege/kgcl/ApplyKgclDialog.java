@@ -141,7 +141,7 @@ final class ApplyKgclDialog extends JDialog {
         KgclChangeset cs = prepareAndShow();
         apply.setEnabled(false);
         try {
-            setStatus(KgclApplier.apply(modelManager, cs));
+            setStatus(KgclApplier.apply(modelManager, cs).message());
         } catch (RuntimeException e) {
             logger.error("Applying KGCL changes failed", e);
             setStatus(ChangesetReport.applyFailed(e));

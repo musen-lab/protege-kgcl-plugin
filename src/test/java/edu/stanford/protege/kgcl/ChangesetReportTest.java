@@ -103,7 +103,7 @@ class ChangesetReportTest {
         KgclChangeset cs = prepare("rename pizza:Pizza from 'nope' to 'pie'\n"
                                    + "create edge pizza:Margherita rdfs:subClassOf pizza:NamedPizza");
 
-        assertEquals("Applied: 2 KGCL changes → 1 OWL change. 1 rejected change was skipped. Edit → Undo reverts it.",
+        assertEquals("Applied: 1 KGCL change → 1 OWL change. 1 rejected change was skipped. Edit → Undo reverts it.",
                      ChangesetReport.applied(cs, 1));
     }
 

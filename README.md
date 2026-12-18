@@ -65,8 +65,9 @@ hierarchy, before anything is applied. The view alone is **Window → Views → 
 
 - **Open…** a `.kgcl` file or **Paste** KGCL text. The list is checked in the background (with **Cancel**);
   Protégé keeps responding. Lines with a syntax error are listed too, and the other lines are still checked.
-- Each line gets a status: *will apply*, *already true*, *nothing to do*, *rejected* (with the reason) or *syntax
-  error*, shown with its own icon (✓ = – ✕ !) as well as its name. The counts above the list are also check
+- Each line gets a status: *will apply*, *already true*, *already exists* (it creates something the ontology has),
+  *nothing to do*, *rejected* (with the reason) or *syntax error*, shown with its own icon (→ = ≡ – ✕ !) as well
+  as its name. Lines that already exist are counted with the already true ones. The counts above the list are also check
   boxes: untick one to hide those lines.
 - Click a column header to sort (again for descending, a third time for the input order, which is the order the
   changes would be applied in). **Group by** type, status or entity; a click on a group header collapses it.
@@ -82,7 +83,8 @@ hierarchy, before anything is applied. The view alone is **Window → Views → 
   hierarchy and the other views show it. The hierarchy shows the ontology as it is now; the after state is in the
   detail. For a class the list creates, it shows the nearest existing parent, and the detail says so.
 - **Apply all** applies the lines that are not rejected, as one undo step, like **Tools → Apply KGCL...**. It is
-  off while any line has a syntax error. After any change to the ontology the list says it is out of date;
+  off while any line has a syntax error. The list then stays, with those lines marked ✓ *applied*; the others keep
+  their status and reason. After any change to the ontology the list says it is out of date;
   **Re-check** checks it again.
 
 Every line is checked against the ontology as it is before the list (see *Batch semantics* below), so a line
@@ -127,7 +129,7 @@ Copy `target/protege-kgcl-plugin-<version>.jar` into Protégé's `plugins` folde
 | `IndividualChanges` | The edges and the deletion of individuals, which KGCL-Java does not do. |
 | `ApplyKgclDialog`, `ApplyKgclAction` | The dialog and its Tools-menu entry (`plugin.xml`). |
 | `KgclApplier` | Applies a changeset through Protégé, for the dialog and the review view alike. |
-| `ReviewSession`, `ReviewItem` | A change list under review: one immutable item per line (status, reason, its own added and removed axioms, the entities it uses, what the hierarchy follows). Watches the ontology to say when it is out of date. |
+| `ReviewSession`, `ReviewItem` | A change list under review: one item per line, unchanged until the list is applied (status, reason, its own added and removed axioms, the entities it uses, what the hierarchy follows). Watches the ontology to say when it is out of date. |
 | `KgclLines`, `ReferenceIndex` | Reading KGCL line by line, so every change knows its line and good lines survive a bad one; an index that answers KGCL-Java's whole-ontology lookups fast. |
 | `EntityFacts`, `ChangeDescriber`, `ChangeDescription` | What an entity looks like before and after a line, without applying it, and how each change type is described (one method per KGCL command, through KGCL-Java's change visitor). |
 | `KgclReviewView`, `KgclReviewTab` | The view and its tab (`plugin.xml`, `viewconfig-kgclreviewtab.xml`). |
