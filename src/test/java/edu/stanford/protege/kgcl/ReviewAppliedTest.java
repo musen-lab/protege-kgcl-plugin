@@ -135,4 +135,16 @@ class ReviewAppliedTest {
         assertEquals("applied", model.getValueAt(0, ReviewTableModel.STATUS));
         assertEquals("rejected", model.getValueAt(2, ReviewTableModel.STATUS));
     }
+
+    @Test
+    void onlyLinesToFixAreSavedAsRejected() {
+        applied(LIST);
+
+        // Checked again: the class is there now, which is nothing to fix; the rename still is.
+        ReviewSession again = open(LIST);
+
+        assertEquals(List.of(ALREADY_EXISTS, ALREADY_TRUE, REJECTED), statuses(again));
+        assertEquals(1, again.getRejected().size());
+        assertSame(again.getItems().get(2).getChange(), again.getRejected().get(0).getChange());
+    }
 }

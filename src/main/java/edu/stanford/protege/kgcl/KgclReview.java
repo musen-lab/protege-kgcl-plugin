@@ -3,6 +3,7 @@ package edu.stanford.protege.kgcl;
 import org.incenp.obofoundry.kgcl.model.Change;
 
 import javax.swing.Action;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -15,6 +16,14 @@ public interface KgclReview {
 
     /** Opens a KGCL text for review, replacing the list on show. The preview runs in the background. */
     void open(String kgcl, String sourceName);
+
+    /**
+     * Opens a KGCL text that was just read from a file. Re-check then reads the file again, so
+     * pass the file only when the text is what it holds.
+     */
+    default void open(String kgcl, String sourceName, Path file) {
+        open(kgcl, sourceName);
+    }
 
     /** Opens kgcl-java changes for review, written as KGCL text with the active ontology's prefixes. */
     void open(List<Change> changes, String sourceName);

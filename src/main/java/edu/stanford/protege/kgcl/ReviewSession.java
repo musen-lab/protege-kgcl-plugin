@@ -2,6 +2,7 @@ package edu.stanford.protege.kgcl;
 
 import org.incenp.obofoundry.kgcl.KGCLSyntaxError;
 import org.incenp.obofoundry.kgcl.KGCLTextTranslator;
+import org.incenp.obofoundry.kgcl.RejectedChange;
 import org.incenp.obofoundry.kgcl.model.Change;
 import org.incenp.obofoundry.kgcl.model.EdgeChange;
 import org.incenp.obofoundry.kgcl.model.NodeChange;
@@ -404,6 +405,20 @@ public final class ReviewSession {
     /** Every line with a change or a syntax error, in the order of the text. */
     public List<ReviewItem> getItems() {
         return items;
+    }
+
+    /**
+     * The lines that were rejected, with the reasons, to save and fix later. Without those that only
+     * create what the ontology has ("already exists"): there is nothing to fix in them.
+     */
+    List<RejectedChange> getRejected() {
+        List<RejectedChange> rejected = new ArrayList<>();
+        for (ReviewItem item : items) {
+            if (item.getStatus() == ReviewItem.Status.REJECTED) {
+                rejected.add(new RejectedChange(item.getChange(), item.getReason()));
+            }
+        }
+        return rejected;
     }
 
     /** How many items have a status. */

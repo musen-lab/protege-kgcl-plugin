@@ -29,7 +29,7 @@ class NoEffectTest {
         assertEquals("1 KGCL change → 0 OWL changes. 1 change has no effect.", ChangesetReport.summary(cs));
         assertEquals("No effect: create edge pizza:Margherita rdfs:subClassOf pizza:NamedPizza\n"
                      + "    already true in the ontology\n",
-                     ChangesetReport.details(cs, Object::toString));
+                     ChangesetDetails.details(cs, Object::toString));
     }
 
     @Test
@@ -60,7 +60,7 @@ class NoEffectTest {
         KgclChangeset cs = pizza.prepare("delete pizza:Calzone");
 
         assertFalse(cs.getResults().get(0).isAlreadyTrue());
-        assertTrue(ChangesetReport.details(cs, Object::toString).contains("the entity may not exist"));
+        assertTrue(ChangesetDetails.details(cs, Object::toString).contains("the entity may not exist"));
     }
 
     @Test

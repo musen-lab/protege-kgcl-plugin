@@ -44,23 +44,16 @@ in-memory fixture and a review-session callback; it does not click or open a des
 
 ## Using it
 
-**Tools → Apply KGCL...** opens a dialog for the active ontology.
-
-- Type or paste KGCL, or **Open…** a `.kgcl` file.
-- **Check** is a preview: it shows what the text would do, without changing anything: a one-line summary, then every
-  rejected change with its reason, every change that would have no effect, and every OWL axiom that would
-  be added (`+`) or removed (`-`).
-- **Apply** checks again (the ontology may have changed since) and applies the changes. **Edit → Undo**
-  reverts the whole run in one step. Rejected changes are skipped; the others are applied.
-- **Save…** saves the text. **Save rejected…** saves the changes that were rejected, each preceded by
-  the reason as a `#` comment, so they can be fixed and applied later (the ROBOT `.rej` convention).
+**Tools → KGCL Review** opens the **KGCL Review** tab, the one place where a change list is checked, reviewed and
+applied. **Edit…** there opens its text in a window, to write, open, change and save KGCL; **Review** in the window
+brings the text back to the tab, which checks it. The window itself applies nothing.
 
 Identifiers can be CURIEs with the ontology's own prefixes (`pizza:Margherita`), full IRIs in angle
 brackets, or labels in quotes (`'margherita'`). Files are read and written as UTF-8.
 
 ### Reviewing a change list
 
-The **KGCL Review** tab (**Window → Tabs → KGCL Review**) shows a change list line by line, next to the class
+The **KGCL Review** tab (**Tools → KGCL Review**, or **Window → Tabs → KGCL Review**) shows a change list line by line, next to the class
 hierarchy, before anything is applied. The view alone is **Window → Views → Ontology views → KGCL review**.
 
 - **Open…** a `.kgcl` file or **Paste** KGCL text. The list is checked in the background (with **Cancel**);
@@ -82,10 +75,13 @@ hierarchy, before anything is applied. The view alone is **Window → Views → 
   **Follow in hierarchy** on, Protégé selects the entity of the line, a moment after the last step, so the class
   hierarchy and the other views show it. The hierarchy shows the ontology as it is now; the after state is in the
   detail. For a class the list creates, it shows the nearest existing parent, and the detail says so.
-- **Apply all** applies the lines that are not rejected, as one undo step, like **Tools → Apply KGCL...**. It is
+- **Apply all** applies the lines that are not rejected, as one undo step (**Edit → Undo**). It is
   off while any line has a syntax error. The list then stays, with those lines marked ✓ *applied*; the others keep
-  their status and reason. After any change to the ontology the list says it is out of date;
-  **Re-check** checks it again.
+  their status and reason. After any change to the ontology the list says so, and
+  **Re-check** checks it again. For a list opened from a file, **Re-check** is always on and reads the file again
+  first.
+- **Save rejected…** saves the rejected lines, each preceded by the reason as a `#` comment, so they can be fixed and
+  applied later (the ROBOT `.rej` convention).
 
 Every line is checked against the ontology as it is before the list (see *Batch semantics* below), so a line
 that removes a synonym an earlier line of the same list adds is rejected. That is expected; run such lines
@@ -117,18 +113,18 @@ mvn clean verify
 ```
 
 Copy `target/protege-kgcl-plugin-<version>.jar` into Protégé's `plugins` folder (on macOS,
-`Protégé.app/Contents/plugins`) and restart Protégé. **Tools** then has **Apply KGCL...**.
+`Protégé.app/Contents/plugins`) and restart Protégé. **Tools** then has **KGCL Review**.
 
 ## How it works
 
 | Class | Role |
 |---|---|
 | `KgclChangeset` | Parses KGCL and translates it into OWL changes for one ontology. Applies nothing. Keeps one `Result` per KGCL change: its OWL changes, its rejection, or that it has no effect. |
-| `ChangesetReport` | Turns a changeset into the summary and detail text the dialog shows. |
+| `ChangesetReport` | Says in one line what applying a changeset did, or why it cannot be applied. |
 | `KgclFiles` | Reads and writes KGCL files as UTF-8, including the rejected-changes file (with KGCL-Java's `KGCLWriter`). |
 | `IndividualChanges` | The edges and the deletion of individuals, which KGCL-Java does not do. |
-| `ApplyKgclDialog`, `ApplyKgclAction` | The dialog and its Tools-menu entry (`plugin.xml`). |
-| `KgclApplier` | Applies a changeset through Protégé, for the dialog and the review view alike. |
+| `ReviewKgclAction`, `EditKgclDialog` | The Tools-menu entry (`plugin.xml`), which opens the tab, and the window that edits a list's text. |
+| `KgclApplier` | Applies a changeset through Protégé, for the review view. |
 | `ReviewSession`, `ReviewItem` | A change list under review: one item per line, unchanged until the list is applied (status, reason, its own added and removed axioms, the entities it uses, what the hierarchy follows). Watches the ontology to say when it is out of date. |
 | `KgclLines`, `ReferenceIndex` | Reading KGCL line by line, so every change knows its line and good lines survive a bad one; an index that answers KGCL-Java's whole-ontology lookups fast. |
 | `EntityFacts`, `ChangeDescriber`, `ChangeDescription` | What an entity looks like before and after a line, without applying it, and how each change type is described (one method per KGCL command, through KGCL-Java's change visitor). |

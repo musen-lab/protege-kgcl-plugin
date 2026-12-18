@@ -71,7 +71,7 @@ class IndividualChangesTest {
     private void apply(String kgcl) {
         KgclChangeset changeset = KgclChangeset.prepare(kgcl, ontology, reasoner);
         assertTrue(changeset.getSyntaxErrors().isEmpty() && changeset.getRejectedChanges().isEmpty(),
-                   ChangesetReport.details(changeset, Object::toString));
+                   ChangesetDetails.details(changeset, Object::toString));
         ontology.getOWLOntologyManager().applyChanges(changeset.getOwlChanges());
     }
 

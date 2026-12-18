@@ -42,7 +42,7 @@ class PrefixesTest {
     void aSavedRejectedFileCanBeReadBack() throws Exception {
         KgclChangeset cs = prepare("rename pizza:Pizza from 'nope' to 'pie'");
         StringWriter out = new StringWriter();
-        KgclFiles.writeRejected(cs, out);
+        KgclFiles.writeRejected(cs.getRejectedChanges(), cs.getPrefixManager(), out);
 
         assertTrue(prepare(out.toString()).getSyntaxErrors().isEmpty(), out.toString());
     }

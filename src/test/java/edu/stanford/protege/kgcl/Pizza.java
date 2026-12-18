@@ -77,7 +77,7 @@ final class Pizza {
     KgclChangeset apply(String kgcl) {
         KgclChangeset cs = prepare(kgcl);
         if (!cs.canApply() || !cs.getRejectedChanges().isEmpty()) {
-            throw new AssertionError("not cleanly applicable: " + ChangesetReport.details(cs, Object::toString));
+            throw new AssertionError("not cleanly applicable: " + ChangesetDetails.details(cs, Object::toString));
         }
         manager.applyChanges(cs.getOwlChanges());
         return cs;

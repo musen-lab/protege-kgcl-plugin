@@ -118,7 +118,7 @@ class BundleManifestIT {
         while (classes.find()) {
             named.add(classes.group(1));
         }
-        assertEquals(List.of("edu.stanford.protege.kgcl.ApplyKgclAction", "edu.stanford.protege.kgcl.KgclReviewView",
+        assertEquals(List.of("edu.stanford.protege.kgcl.ReviewKgclAction", "edu.stanford.protege.kgcl.KgclReviewView",
                              "edu.stanford.protege.kgcl.KgclReviewTab", "edu.stanford.protege.kgcl.ProposeKgclToolFactory",
                              "edu.stanford.protege.kgcl.ListKgclFilesToolFactory",
                              "edu.stanford.protege.kgcl.OpenKgclFileToolFactory"),

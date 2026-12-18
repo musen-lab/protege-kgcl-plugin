@@ -84,7 +84,7 @@ class SourceLinesTest {
         KgclChangeset cs = pizza.prepare("create exact synonym 'a' for pizza:Margherita\n"
                                          + "renam pizza:Margherita from 'margherita' to 'x'\n");
 
-        assertTrue(ChangesetReport.details(cs, Object::toString).lines().allMatch(l -> l.startsWith("line 2")));
+        assertTrue(ChangesetDetails.details(cs, Object::toString).lines().allMatch(l -> l.startsWith("line 2")));
     }
 
     @Test

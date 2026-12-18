@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plugin>
-    <extension id="menu.ApplyKgcl"
+    <extension id="menu.ReviewKgcl"
                point="org.protege.editor.core.application.EditorKitMenuAction">
-        <name value="Apply KGCL..."/>
-        <class value="edu.stanford.protege.kgcl.ApplyKgclAction"/>
-        <toolTip value="Applies KGCL change commands to the active ontology"/>
+        <name value="KGCL Review"/>
+        <class value="edu.stanford.protege.kgcl.ReviewKgclAction"/>
+        <toolTip value="Opens the tab that checks and applies KGCL change commands"/>
         <path value="org.protege.editor.owl.menu.tools/SlotF-D"/>
         <editorKitId value="OWLEditorKit"/>
     </extension>
